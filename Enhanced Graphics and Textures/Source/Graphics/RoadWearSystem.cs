@@ -293,7 +293,6 @@ namespace Advanced_Graphics
             return MakeMap(original.Color, pixels, false);
         }
 
-        // Runs on the worker thread.
         private Color32[] TintPixels(Source source)
         {
             if (layoutTest) return LayoutTestPixels(source.Width, source.Height);
@@ -317,7 +316,6 @@ namespace Advanced_Graphics
             return data;
         }
 
-        // Runs on the worker thread.
         private Color32[] ReliefPixels(Source wear, Source normal)
         {
             var input = wear.Pixels;
@@ -400,7 +398,6 @@ namespace Advanced_Graphics
 
         internal void Restore()
         {
-            // A running build works on copies; its result is dropped.
             building = null;
             prepared = null;
             RestoreColors();

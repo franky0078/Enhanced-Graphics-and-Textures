@@ -7,7 +7,6 @@ using Unity.Entities;
 
 namespace Advanced_Graphics
 {
-    // Wear of the city's lanes as the game simulates it (LaneCondition.m_Wear, 0–10), shown in the road wear tab.
     public partial class RoadWearSystem
     {
         private EntityQuery laneWear;

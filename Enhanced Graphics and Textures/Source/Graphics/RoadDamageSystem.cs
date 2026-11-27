@@ -129,7 +129,6 @@ namespace Advanced_Graphics
             kinds[Patch] = Kind.Read(s.WearPatches, 300, s.WearPatchSize, s.WearPatchStart, s.WearPatchOpacity, s.WearPatchDepth,
                 s.WearPatchAngle, s.WearPatchSpread, s.WearPatchRandom, s.WearPatchColor, s.WearPatchGloss);
             int nextPlacement = unchecked((kinds[Crack].Placement * 7919 + kinds[Pothole].Placement) * 7919 + kinds[Patch].Placement);
-            // New layout: refill the spot cache for the lanes in view.
             if (nextPlacement != placement)
             {
                 placement = nextPlacement;
@@ -143,7 +142,6 @@ namespace Advanced_Graphics
                 UpdateBlocks();
                 nextRebuild = 0f;
             }
-            // Depth is baked into the normal maps: wait until the sliders rest.
             int depth = (kinds[Crack].Depth * 1000 + kinds[Pothole].Depth) * 1000 + kinds[Patch].Depth;
             if (depth != wantedDepth)
             {
@@ -152,7 +150,6 @@ namespace Advanced_Graphics
             }
         }
 
-        // The decal shader only uses the alpha of _BaseColor; the colour is baked into the texture.
         private void UpdateBlocks()
         {
             for (int kind = 0; kind < Kinds; kind++)
@@ -172,7 +169,6 @@ namespace Advanced_Graphics
             Recolor();
         }
 
-        // Own asphalt tones per kind, a little darker than the road.
         private static readonly int[] Natural = { 0x161615, 0x252421, 0x2d2c29 };
 
         private void Recolor()
@@ -230,7 +226,6 @@ namespace Advanced_Graphics
             if (materials == null)
             {
                 if (UnityEngine.Time.unscaledTime < nextTemplateSearch) return false;
-                // Copy of a game lane marking decal: its keywords make the copy render.
                 var template = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.shader != null &&
                     m.shader.name == "BH/Decals/DefaultDecalShader" && m.name.StartsWith("Batch (LaneMarkings", StringComparison.Ordinal));
                 if (template == null)
@@ -247,11 +242,9 @@ namespace Advanced_Graphics
                     m.DisableKeyword("ENABLE_VT");
                     m.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
                     m.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
-                    // The game keeps the decal layer mask as the bits of a float.
                     m.SetFloat("colossal_DecalLayerMask", BitConverter.Int32BitsToSingle(LayerMask));
                     maskWrite2 = template.GetFloat("_DecalColorMask2");
                     maskWrite3 = template.GetFloat("_DecalColorMask3");
-                    // Above the lane wear (queue 2010); patches cover cracks, potholes cover both.
                     int order = DrawOrder + (KindOf(v) == Crack ? 0 : KindOf(v) == Patch ? 1 : 2);
                     m.SetFloat("_DrawOrder", order);
                     m.renderQueue = 2000 + order;
@@ -320,7 +313,6 @@ namespace Advanced_Graphics
                     }
                 }
             }
-            // Too many: keep the nearest.
             if (candidates.Count > MaxDecals) candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             for (int i = 0; i < candidates.Count && i < MaxDecals; i++) batches[candidates[i].Batch].Add(candidates[i].Matrix);
             if (spots.Count > 40000) spots.Clear();
@@ -336,7 +328,6 @@ namespace Advanced_Graphics
         {
             if (laneTypes.TryGetValue(prefab, out var type)) return type;
             float width = EntityManager.HasComponent<NetLaneData>(prefab) ? EntityManager.GetComponentData<NetLaneData>(prefab).m_Width : 3f;
-            // Gravel roads get no cracks or potholes.
             bool damage = (prefabSystem.GetPrefabName(prefab) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) < 0;
             if (damage && EntityManager.HasBuffer<SubMesh>(prefab))
                 foreach (var sub in EntityManager.GetBuffer<SubMesh>(prefab, true))
@@ -359,7 +350,6 @@ namespace Advanced_Graphics
             // Own random sequence per kind, so changing one leaves the others in place.
             Place(curve, width, Crack, hash, list, cracks, null);
             Place(curve, width, Pothole, hash, list, potholes, null);
-            // Patches on potholes are dropped instead of moved.
             Place(curve, width, Patch, hash, list, patches, potholes);
             var result = list.ToArray();
             spots[lane] = new LaneSpots { Hash = hash, Spots = result };
@@ -396,7 +386,6 @@ namespace Advanced_Graphics
                 // Texture U runs across the lane in the box: +90° puts 0° along the lane.
                 float turn = math.radians(kind.Angle) + (random.NextFloat() - 0.5f) * math.PI * chaos;
                 float angle = turn + math.PI / 2f + (random.NextBool() ? math.PI : 0f);
-                // Sideways reach depends on direction: cracks are thin, patches longer than wide.
                 float side = kindIndex == Crack ? size * (0.44f * math.abs(math.sin(turn)) + 0.04f) :
                     kindIndex == Patch ? size * (0.44f * math.abs(math.sin(turn)) + 0.36f * math.abs(math.cos(turn))) : footprint;
                 float chance = random.NextFloat();
@@ -409,7 +398,6 @@ namespace Advanced_Graphics
                     if (math.lengthsq(tangent) < 1e-6f) break;
                     var forward = math.normalize(tangent);
                     var right = math.normalize(math.cross(new float3(0f, 1f, 0f), forward));
-                    // Spread 0 % = wheel tracks, 100 % = whole lane width.
                     float limit = math.max(0f, width * 0.5f - side);
                     float track = (random.NextBool() ? -1f : 1f) * width * 0.22f;
                     float scatter = (random.NextFloat() - 0.5f) * chaos * width * 0.6f;

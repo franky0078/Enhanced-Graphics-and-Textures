@@ -53,6 +53,19 @@
 		Adjustable sidewalk texture tiling at road ends and junctions.
 
 
+		**Road wear and damage**
+
+		In the "Road wear" tab of the texture editor:
+
+		- Lane wear colour, opacity, relief depth and smoothness, with live wear statistics of the city
+		- Road damage that follows the game's wear data of each lane: large cracks, potholes and asphalt patches
+		- Every lane gets its own damage at fixed random places, without a repeating pattern
+		- Damage appears step by step as a lane wears and disappears again after road maintenance
+		- Separate settings for cracks, potholes and patches: amount, size, start wear, opacity, depth, gloss, rotation, offset, randomness and colour filter
+		- Gravel roads stay without damage
+		- Damage is drawn near the camera only and is not stored in the savegame
+
+
 		**How to use**
 
 		1. Enable the mod and load a city.
@@ -162,8 +175,9 @@
 	<ChangeLog>
 		Latest changes:
 
-		- added roadwear abnutzung
-
+		- added "Road wear" tab in the texture editor with lane wear colour, opacity, depth, smoothness and wear statistics of the city
+		- added road damage: cracks, potholes and asphalt patches that follow the wear of each lane
+		separate settings for cracks, potholes and patches (amount, size, start wear, opacity, depth, gloss, rotation, offset, randomness, colour filter)
 	</ChangeLog>
 
 	<!--Optional discussion link.-->

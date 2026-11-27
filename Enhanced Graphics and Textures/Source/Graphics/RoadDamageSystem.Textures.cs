@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace Advanced_Graphics
 {
-    // Paints the damage decals (4 cracks, 4 potholes, 4 patches) on a worker thread.
     public partial class RoadDamageSystem
     {
         internal const int Variants = 12;
@@ -11,7 +10,6 @@ namespace Advanced_Graphics
 
         internal const int Crack = 0, Pothole = 1, Patch = 2, Kinds = 3;
 
-        // Variants 0–3 cracks, 4–7 potholes, 8–11 patches.
         private static int KindOf(int variant) => variant < CrackVariants ? Crack : variant < CrackVariants + PotholeVariants ? Pothole : Patch;
         private static bool IsCrack(int variant) => KindOf(variant) == Crack;
         private static bool IsPothole(int variant) => KindOf(variant) == Pothole;
@@ -36,7 +34,6 @@ namespace Advanced_Graphics
                 Relief = new byte[size * size];
             }
 
-            // Brightness factor (0–2), coverage and depth; the strongest coverage wins.
             internal void Put(int x, int y, float factor, float alpha, float relief)
             {
                 if (x < 0 || y < 0 || x >= Size || y >= Size) return;
@@ -256,7 +253,6 @@ namespace Advanced_Graphics
             return ((n ^ (n >> 16)) & 0xffff) / 65535f;
         }
 
-        // Mask map: coverage as mask opacity, gloss as smoothness.
         private static Color32[] Masked(Painted painted, int gloss)
         {
             byte smooth = (byte)Mathf.RoundToInt(Mathf.Clamp(gloss, 0, 100) * 2.55f);
