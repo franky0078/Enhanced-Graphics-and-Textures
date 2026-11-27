@@ -208,9 +208,24 @@
 }
 .textureTabs { flex: 0 0 auto; padding: 9rem 13rem 0; }
 .textureScroll { flex: 1 1 0; min-height: 0; }
-.textureContent { padding: 0 13rem 18rem; }
+.textureContent { padding: 0 24rem 18rem 13rem; }
 
 .textureActions { display: flex; flex-direction: row; margin-top: 8rem; }
 .textureActions .reset { flex: 1 1 0; width: 0; min-width: 0; margin-top: 0; padding: 7rem 5rem; }
 .textureActions .reset + .reset { margin-left: 8rem; }
 .textureActions .reset:disabled { opacity: .5; pointer-events: none; }
+
+// Wider texture editor: four surface tabs per row and longer slider labels on one line.
+.panel.texturePanel { width: 560rem !important; }
+.texturePanel .rowLabel { width: 150rem; }
+.source .damageToggle { margin-left: auto; }
+.row .rowReset { flex: 0 0 25rem; width: 25rem; height: 25rem; margin: 0 0 0 2rem; padding: 0; font-size: 17rem; }
+.damageGroup { display: flex; align-items: center; margin: 12rem 0 2rem; color: #e8f4fb; font-size: 13rem; font-weight: bold; }
+.damageGroup > span { flex: 1; }
+.damageGroup .reset { margin-top: 0; padding: 4rem 10rem; font-size: 11rem; font-weight: normal; }
+// Fixed width: the game UI does not shrink flex items with width auto.
+.textureActions.compactActions { justify-content: center; }
+.textureActions.compactActions .reset { flex: 0 0 260rem; width: 260rem; max-width: 100%; min-width: 0; margin-left: auto; margin-right: auto; padding: 7rem 12rem; white-space: normal; text-align: center; }
+.compactActions .wearColorButton { justify-content: center; }
+.textureActions.startActions { justify-content: flex-start; }
+.textureActions.startActions .reset { flex: 0 0 260rem; width: 260rem; max-width: 100%; min-width: 0; padding: 7rem 12rem; }

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Game;
 using UnityEngine;
 
 namespace Advanced_Graphics
 {
+    // Recolours the game's lane wear decals; pixel work runs on a worker thread after the sliders rest.
     public partial class RoadWearSystem : GameSystemBase
     {
         private sealed class Original
@@ -13,72 +15,179 @@ namespace Advanced_Graphics
             internal float Gloss, Depth;
             internal string DepthSlot;
             internal string ColorSlot, NormalSlot;
-            internal bool HasGloss, Virtual;
+            internal bool HasGloss, Virtual, HasBaseColor;
+            internal UnityEngine.Color BaseColor;
+        }
+
+        private sealed class Source
+        {
+            internal Color32[] Pixels;
+            internal int Width, Height;
+        }
+
+        private sealed class Prepared
+        {
+            internal readonly Dictionary<Texture, Source> Colors = new Dictionary<Texture, Source>();
+            internal readonly Dictionary<(Texture, Texture), Source> Normals = new Dictionary<(Texture, Texture), Source>();
         }
 
         private readonly Dictionary<Material, Original> materials = new Dictionary<Material, Original>();
         private readonly Dictionary<Texture, Texture2D> colors = new Dictionary<Texture, Texture2D>();
         private readonly MaterialScanGate gate = new MaterialScanGate();
         private readonly Dictionary<(Texture, Texture), Texture2D> normals = new Dictionary<(Texture, Texture), Texture2D>();
+        // Original wear textures read back once; later rebuilds need no GPU readback.
+        private readonly Dictionary<(Texture, bool), Source> sources = new Dictionary<(Texture, bool), Source>();
         internal int MatchCount => active ? materials.Count : -1;
         private int tint = -1, opacity = 100, gloss = -1, depth = 100;
-        private float nextPoll;
-        private bool active;
+        private float nextPoll, settleAt;
+        private int pendingSignature;
+        private bool active, pendingRecolor, pendingRelief, layoutTest;
+        private Task<Prepared> building;
+        private Prepared prepared;
 
         protected override void OnUpdate()
         {
             var s = Mod.ActiveSetting;
             if (s == null || s.HasPendingApply) return;
-            int selected = !s.WearHidden && (s.WearColorSelected || s.WearColor != 0xffffff) ? s.WearColor : -1;
-            int nextOpacity = s.WearHidden ? 0 : s.WearOpacity;
-            int nextGloss = s.WearHidden ? -1 : s.WearGloss;
-            int nextDepth = s.WearHidden ? 0 : s.WearDepth;
-            if (!s.GraphicsEnabled || !s.WearEnabled || (selected < 0 && nextOpacity == 100 && nextGloss < 0 && nextDepth == 100))
+            bool custom = s.WearEnabled;
+            UpdateWearData(s.TexturesEnabled && (custom || s.WearDamageEnabled));
+            if (building != null)
+            {
+                if (!building.IsCompleted) return;
+                FinishBuild();
+            }
+            int selected = custom && !s.WearHidden && (s.WearColorSelected || s.WearColor != 0xffffff) ? s.WearColor : -1;
+            int nextOpacity = !custom ? 100 : s.WearHidden ? 0 : s.WearOpacity;
+            int nextGloss = !custom || s.WearHidden ? -1 : s.WearGloss;
+            int nextDepth = !custom ? 100 : s.WearHidden ? 0 : s.WearDepth;
+            bool nextLayoutTest = LayoutTest && Mod.DebugMode;
+            if (!s.TexturesEnabled || (selected < 0 && nextOpacity == 100 && nextGloss < 0 && nextDepth == 100 && !nextLayoutTest))
             {
                 if (active) Restore();
                 return;
             }
+            int signature = 17;
+            foreach (int value in new[] { selected, nextOpacity, nextGloss, nextDepth, nextLayoutTest ? 1 : 0 })
+                signature = unchecked(signature * 31 + value);
+            if (signature != pendingSignature)
+            {
+                pendingSignature = signature;
+                settleAt = UnityEngine.Time.unscaledTime + (active ? 0.4f : 0f);
+            }
+            if (UnityEngine.Time.unscaledTime < settleAt) return;
 
-            bool recolor = tint != selected || opacity != nextOpacity;
-            bool changed = !active || recolor || gloss != nextGloss || depth != nextDepth;
+            bool recolor = tint != selected || opacity != nextOpacity || layoutTest != nextLayoutTest;
+            bool relief = depth != nextDepth;
+            bool changed = !active || recolor || relief || gloss != nextGloss;
             if (!changed && UnityEngine.Time.unscaledTime < nextPoll) return;
             nextPoll = UnityEngine.Time.unscaledTime + 2f;
             bool scan = gate.ShouldScan(World, !active || (changed && materials.Count == 0));
             if (!changed && !scan) return;
             active = true;
-            if (recolor) RestoreColors();
-            if (depth != nextDepth) RestoreNormals();
             tint = selected;
             opacity = nextOpacity;
             gloss = nextGloss;
             depth = nextDepth;
-            if (scan)
+            layoutTest = nextLayoutTest;
+            if (scan) ScanMaterials();
+            if (recolor || relief)
             {
-                var expired = new List<Material>();
-                foreach (var entry in materials)
-                    if (entry.Key == null || entry.Value.Color == null) expired.Add(entry.Key);
-                foreach (var m in expired) materials.Remove(m);
-                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-                {
-                    if (m == null || materials.ContainsKey(m)) continue;
-                    bool namedLane = m.name.StartsWith("Batch (CarLane", StringComparison.OrdinalIgnoreCase) ||
-                        m.name.StartsWith("Batch (GravelLane", StringComparison.OrdinalIgnoreCase);
-                    bool wearShader = m.shader != null && m.shader.name == "BH/Decals/CurvedDecalDeteriorationShader";
-                    string slot = FindLaneColorSlot(m, namedLane || wearShader);
-                    if (slot == null) continue;
-                    string normalSlot = slot == "_BaseColorMap" ? "_NormalMap" : "_WorldspaceNormalMap";
-                    if (!m.HasProperty(normalSlot)) normalSlot = null;
-                    string normal = m.HasProperty("_NormalScale") ? "_NormalScale" :
-                        m.HasProperty("_NormalStrength") ? "_NormalStrength" : null;
-                    materials.Add(m, new Original {
-                        ColorSlot = slot, Color = m.GetTexture(slot), Virtual = m.IsKeywordEnabled("ENABLE_VT"),
-                        NormalSlot = normalSlot, Normal = normalSlot == null ? null : m.GetTexture(normalSlot),
-                        HasGloss = m.HasProperty("_Smoothness"), Gloss = m.HasProperty("_Smoothness") ? m.GetFloat("_Smoothness") : 0f,
-                        DepthSlot = normal, Depth = normal == null ? 0f : m.GetFloat(normal)
-                    });
-                }
-                gate.Passed(World, materials.Count == 0);
+                StartBuild(recolor, relief);
+                return;
             }
+            ApplyMaterials();
+        }
+
+        private void ScanMaterials()
+        {
+            var expired = new List<Material>();
+            foreach (var entry in materials)
+                if (entry.Key == null || entry.Value.Color == null) expired.Add(entry.Key);
+            foreach (var m in expired) materials.Remove(m);
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || materials.ContainsKey(m)) continue;
+                bool namedLane = m.name.StartsWith("Batch (CarLane", StringComparison.OrdinalIgnoreCase) ||
+                    m.name.StartsWith("Batch (GravelLane", StringComparison.OrdinalIgnoreCase);
+                bool wearShader = m.shader != null && m.shader.name == "BH/Decals/CurvedDecalDeteriorationShader";
+                string slot = FindLaneColorSlot(m, namedLane || wearShader);
+                if (slot == null) continue;
+                string normalSlot = slot == "_BaseColorMap" ? "_NormalMap" : "_WorldspaceNormalMap";
+                if (!m.HasProperty(normalSlot)) normalSlot = null;
+                string normal = m.HasProperty("_NormalScale") ? "_NormalScale" :
+                    m.HasProperty("_NormalStrength") ? "_NormalStrength" : null;
+                bool hasBase = m.HasProperty("_BaseColor");
+                materials.Add(m, new Original {
+                    ColorSlot = slot, Color = m.GetTexture(slot), Virtual = m.IsKeywordEnabled("ENABLE_VT"),
+                    NormalSlot = normalSlot, Normal = normalSlot == null ? null : m.GetTexture(normalSlot),
+                    HasGloss = m.HasProperty("_Smoothness"), Gloss = m.HasProperty("_Smoothness") ? m.GetFloat("_Smoothness") : 0f,
+                    DepthSlot = normal, Depth = normal == null ? 0f : m.GetFloat(normal),
+                    HasBaseColor = hasBase, BaseColor = hasBase ? m.GetColor("_BaseColor") : Color.white
+                });
+            }
+            gate.Passed(World, materials.Count == 0);
+        }
+
+        private bool NeedsColor(Original original) => tint >= 0 || opacity != 100 || layoutTest;
+
+        private bool NeedsRelief(Original original) => original.NormalSlot != null && opacity != 0 &&
+            depth != 100 && (depth > 100 || original.DepthSlot == null || original.Depth <= 0f || original.Normal == null);
+
+        private void StartBuild(bool recolor, bool relief)
+        {
+            pendingRecolor = recolor;
+            pendingRelief = relief;
+            var colorJobs = new List<(Texture Texture, Source Source)>();
+            var normalJobs = new List<((Texture, Texture) Key, Source Color, Source Normal)>();
+            try
+            {
+                foreach (var original in materials.Values)
+                {
+                    if (original.Color == null) continue;
+                    if (NeedsColor(original) && opacity != 0 && !colorJobs.Exists(job => job.Texture == original.Color))
+                        colorJobs.Add((original.Color, ReadSource(original.Color, false)));
+                    var key = (original.Color, original.Normal);
+                    if (NeedsRelief(original) && !normalJobs.Exists(job => job.Key == key))
+                        normalJobs.Add((key, ReadSource(original.Color, false),
+                            original.Normal != null ? ReadSource(original.Normal, true) : null));
+                }
+            }
+            catch (Exception ex)
+            {
+                Mod.log.Error(ex, "Road wear textures could not be read.");
+                return;
+            }
+            building = Task.Run(() =>
+            {
+                var result = new Prepared();
+                foreach (var job in colorJobs)
+                    result.Colors[job.Texture] = new Source { Pixels = TintPixels(job.Source),
+                        Width = job.Source.Width, Height = job.Source.Height };
+                foreach (var job in normalJobs)
+                    result.Normals[job.Key] = new Source { Pixels = ReliefPixels(job.Color, job.Normal),
+                        Width = job.Color.Width, Height = job.Color.Height };
+                return result;
+            });
+        }
+
+        private void FinishBuild()
+        {
+            var task = building;
+            building = null;
+            if (task.IsFaulted)
+            {
+                Mod.log.Error(task.Exception?.GetBaseException(), "Road wear textures could not be generated.");
+                prepared = null;
+            }
+            else prepared = task.Result;
+            if (pendingRecolor) RestoreColors();
+            if (pendingRelief) RestoreNormals();
+            ApplyMaterials();
+            prepared = null;
+        }
+
+        private void ApplyMaterials()
+        {
             foreach (var pair in materials)
             {
                 var m = pair.Key;
@@ -87,10 +196,10 @@ namespace Advanced_Graphics
                 if (original.HasGloss) m.SetFloat("_Smoothness", gloss < 0 ? original.Gloss : Mathf.Clamp01(gloss / 100f));
                 if (opacity != 0) ApplyDepth(m, original);
                 else if (original.DepthSlot != null) m.SetFloat(original.DepthSlot, 0f);
-                if (tint < 0 && opacity == 100) continue;
+                if (!NeedsColor(original)) continue;
                 if (!colors.TryGetValue(original.Color, out var copy))
                 {
-                    try { copy = TintTexture(original.Color); }
+                    try { copy = ColorTexture(original); }
                     catch (Exception ex) { Mod.log.Error(ex, "Road wear texture could not be tinted."); }
                     colors.Add(original.Color, copy);
                 }
@@ -99,6 +208,7 @@ namespace Advanced_Graphics
                     m.SetTexture(original.ColorSlot, copy);
                     if (original.Virtual) m.DisableKeyword("ENABLE_VT");
                 }
+                if (Mod.DebugBackendEnabled) DiagnoseWear(m, original, copy);
             }
         }
 
@@ -122,9 +232,7 @@ namespace Advanced_Graphics
 
         private void ApplyDepth(Material material, Original original)
         {
-            bool bake = depth != 100 && original.NormalSlot != null &&
-                (depth > 100 || original.DepthSlot == null || original.Depth <= 0f || original.Normal == null);
-            if (!bake)
+            if (!NeedsRelief(original))
             {
                 if (original.DepthSlot != null) material.SetFloat(original.DepthSlot, original.Depth * depth / 100f);
                 return;
@@ -132,7 +240,17 @@ namespace Advanced_Graphics
             var key = (original.Color, original.Normal);
             if (!normals.TryGetValue(key, out var copy))
             {
-                try { copy = BuildRelief(original); }
+                try
+                {
+                    Source pixels = null;
+                    if (prepared == null || !prepared.Normals.TryGetValue(key, out pixels))
+                    {
+                        var color = ReadSource(original.Color, false);
+                        pixels = new Source { Pixels = ReliefPixels(color, original.Normal != null ? ReadSource(original.Normal, true) : null),
+                            Width = color.Width, Height = color.Height };
+                    }
+                    copy = MakeMap(original.Normal ?? original.Color, pixels, true);
+                }
                 catch (Exception ex) { Mod.log.Error(ex, "Road wear relief could not be generated."); }
                 normals.Add(key, copy);
             }
@@ -144,9 +262,9 @@ namespace Advanced_Graphics
             if (original.Virtual) material.DisableKeyword("ENABLE_VT");
         }
 
-        private static Texture2D MakeMap(Texture template, int w, int h, Color32[] pixels, bool linear)
+        private static Texture2D MakeMap(Texture template, Source source, bool linear)
         {
-            var result = new Texture2D(w, h, TextureFormat.RGBA32, true, linear);
+            var result = new Texture2D(source.Width, source.Height, TextureFormat.RGBA32, true, linear);
             try
             {
                 result.name = "EGT Road wear " + (linear ? "Normal" : "Color");
@@ -155,83 +273,95 @@ namespace Advanced_Graphics
                 result.filterMode = template.filterMode;
                 result.anisoLevel = template.anisoLevel;
                 result.mipMapBias = template.mipMapBias;
-                result.SetPixels32(pixels);
+                result.SetPixels32(source.Pixels);
                 result.Apply(true, true);
                 return result;
             }
             catch { UnityEngine.Object.Destroy(result); throw; }
         }
 
-        private Texture2D TintTexture(Texture source)
+        private Texture2D ColorTexture(Original original)
         {
             if (opacity == 0)
-                return MakeMap(source, 1, 1, new[] { new Color32(0, 0, 0, 0) }, false);
-            var read = SidewalkRoadAtlasSystem.Readback(source, false);
-            try
+                return MakeMap(original.Color, new Source { Pixels = new[] { new Color32(0, 0, 0, 0) }, Width = 1, Height = 1 }, false);
+            if (prepared == null || !prepared.Colors.TryGetValue(original.Color, out var pixels))
             {
-                var data = read.GetPixels32();
-                int r = (tint >> 16) & 255, g = (tint >> 8) & 255, b = tint & 255;
-                for (int i = 0; i < data.Length; i++)
-                {
-                    var c = data[i];
-                    if (tint >= 0)
-                    {
-                        // Give dark wear texels the selected hue while retaining fine tonal variation.
-                        int shade = 192 + ((54 * c.r + 183 * c.g + 19 * c.b) >> 10);
-                        c.r = (byte)(r * shade / 255);
-                        c.g = (byte)(g * shade / 255);
-                        c.b = (byte)(b * shade / 255);
-                    }
-                    c.a = (byte)Mathf.Clamp((c.a * opacity + 50) / 100, 0, 255);
-                    data[i] = c;
-                }
-                return MakeMap(source, read.width, read.height, data, false);
+                var source = ReadSource(original.Color, false);
+                pixels = new Source { Pixels = TintPixels(source),
+                    Width = source.Width, Height = source.Height };
             }
-            finally { UnityEngine.Object.Destroy(read); }
+            return MakeMap(original.Color, pixels, false);
         }
 
-        private Texture2D BuildRelief(Original original)
+        // Runs on the worker thread.
+        private Color32[] TintPixels(Source source)
         {
-            var wear = SidewalkRoadAtlasSystem.Readback(original.Color, false);
-            Texture2D normal = null;
-            try
+            if (layoutTest) return LayoutTestPixels(source.Width, source.Height);
+            var data = (Color32[])source.Pixels.Clone();
+            int r = (tint >> 16) & 255, g = (tint >> 8) & 255, b = tint & 255;
+            float alphaScale = opacity / 100f;
+            for (int i = 0; i < data.Length; i++)
             {
-                if (original.Normal != null) normal = SidewalkRoadAtlasSystem.Readback(original.Normal, true);
-                var input = wear.GetPixels32();
-                var packed = normal != null ? normal.GetPixels32() : null;
-                int w = wear.width, h = wear.height;
-                var output = new Color32[input.Length];
-                float strength = Mathf.Clamp(depth, 0, 1000) / 100f;
-                float extra = Mathf.Max(0f, strength - 1f) * 4f;
-                for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+                var c = data[i];
+                if (tint >= 0)
                 {
-                    float nx = 0f, ny = 0f, nz = 1f;
-                    if (packed != null)
-                    {
-                        var p = packed[(y * normal.height / h) * normal.width + x * normal.width / w];
-                        nx = 2f * p.r * p.a / 65025f - 1f;
-                        ny = p.g / 127.5f - 1f;
-                        nz = Mathf.Sqrt(Mathf.Max(0.001f, 1f - nx * nx - ny * ny));
-                    }
-                    int row = y * w;
-                    nx = nx / nz * strength + extra * (Height(input[row + Mathf.Max(0, x - 1)]) -
-                        Height(input[row + Mathf.Min(w - 1, x + 1)]));
-                    ny = ny / nz * strength + extra * (Height(input[Mathf.Max(0, y - 1) * w + x]) -
-                        Height(input[Mathf.Min(h - 1, y + 1) * w + x]));
-                    nz = 1f;
-                    TextureMath.Normalize(ref nx, ref ny, ref nz);
-                    byte px = (byte)Mathf.RoundToInt((nx + 1f) * 127.5f);
-                    byte py = (byte)Mathf.RoundToInt((ny + 1f) * 127.5f);
-                    output[row + x] = new Color32(255, py, py, px);
+                    // Give dark wear texels the selected hue while retaining fine tonal variation.
+                    int shade = 192 + ((54 * c.r + 183 * c.g + 19 * c.b) >> 10);
+                    c.r = (byte)(r * shade / 255);
+                    c.g = (byte)(g * shade / 255);
+                    c.b = (byte)(b * shade / 255);
                 }
-                return MakeMap(original.Normal ?? original.Color, w, h, output, true);
+                c.a = (byte)Mathf.Clamp(Mathf.RoundToInt(c.a * alphaScale), 0, 255);
+                data[i] = c;
             }
-            finally
+            return data;
+        }
+
+        // Runs on the worker thread.
+        private Color32[] ReliefPixels(Source wear, Source normal)
+        {
+            var input = wear.Pixels;
+            int w = wear.Width, h = wear.Height;
+            var packed = normal?.Pixels;
+            int nw = normal?.Width ?? 0, nh = normal?.Height ?? 0;
+            var output = new Color32[input.Length];
+            float strength = Mathf.Clamp(depth, 0, 1000) / 100f;
+            float extra = Mathf.Max(0f, strength - 1f) * 4f;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
             {
-                UnityEngine.Object.Destroy(wear);
-                if (normal != null) UnityEngine.Object.Destroy(normal);
+                float nx = 0f, ny = 0f, nz = 1f;
+                if (packed != null)
+                {
+                    var p = packed[(y * nh / h) * nw + x * nw / w];
+                    nx = 2f * p.r * p.a / 65025f - 1f;
+                    ny = p.g / 127.5f - 1f;
+                    nz = Mathf.Sqrt(Mathf.Max(0.001f, 1f - nx * nx - ny * ny));
+                }
+                int row = y * w;
+                nx = nx / nz * strength + extra * (Height(input[row + Mathf.Max(0, x - 1)]) -
+                    Height(input[row + Mathf.Min(w - 1, x + 1)]));
+                ny = ny / nz * strength + extra * (Height(input[Mathf.Max(0, y - 1) * w + x]) -
+                    Height(input[Mathf.Min(h - 1, y + 1) * w + x]));
+                nz = 1f;
+                TextureMath.Normalize(ref nx, ref ny, ref nz);
+                byte px = (byte)Mathf.RoundToInt((nx + 1f) * 127.5f);
+                byte py = (byte)Mathf.RoundToInt((ny + 1f) * 127.5f);
+                output[row + x] = new Color32(255, py, py, px);
             }
+            return output;
+        }
+
+        private Source ReadSource(Texture texture, bool linear)
+        {
+            if (!sources.TryGetValue((texture, linear), out var cached))
+            {
+                var read = SidewalkRoadAtlasSystem.Readback(texture, linear);
+                try { cached = new Source { Pixels = read.GetPixels32(), Width = read.width, Height = read.height }; }
+                finally { UnityEngine.Object.Destroy(read); }
+                sources[(texture, linear)] = cached;
+            }
+            return cached;
         }
 
         private static float Height(Color32 p) =>
@@ -258,8 +388,9 @@ namespace Advanced_Graphics
             {
                 var m = pair.Key;
                 var original = pair.Value;
-                if (m == null || original.Color == null || !colors.TryGetValue(original.Color, out var copy) ||
-                    copy == null || m.GetTexture(original.ColorSlot) != copy) continue;
+                if (m == null || original.Color == null) continue;
+                if (original.HasBaseColor) m.SetColor("_BaseColor", original.BaseColor);
+                if (!colors.TryGetValue(original.Color, out var copy) || copy == null || m.GetTexture(original.ColorSlot) != copy) continue;
                 m.SetTexture(original.ColorSlot, original.Color);
                 if (original.Virtual && (original.NormalSlot == null || m.GetTexture(original.NormalSlot) == original.Normal)) m.EnableKeyword("ENABLE_VT");
             }
@@ -269,6 +400,9 @@ namespace Advanced_Graphics
 
         internal void Restore()
         {
+            // A running build works on copies; its result is dropped.
+            building = null;
+            prepared = null;
             RestoreColors();
             RestoreNormals();
             foreach (var pair in materials)
@@ -278,6 +412,9 @@ namespace Advanced_Graphics
                 if (pair.Value.DepthSlot != null) pair.Key.SetFloat(pair.Value.DepthSlot, pair.Value.Depth);
             }
             materials.Clear();
+            sources.Clear();
+            diagnosed.Clear();
+            pendingSignature = 0;
             active = false;
             gate.Reset();
         }

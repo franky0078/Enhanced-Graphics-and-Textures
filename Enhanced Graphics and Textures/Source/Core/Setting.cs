@@ -352,9 +352,10 @@ namespace Advanced_Graphics
 
         public const string RoadWearGroup = "Road wear";
         [SettingsUISection(MainSection, RoadWearGroup)]
-        [SettingsUIDisableByCondition(typeof(Setting), nameof(GraphicsDisabled))]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool WearEnabled { get; set; }
-        public bool WearOverrideDisabled => GraphicsDisabled || !WearEnabled;
+        public bool WearOverrideDisabled => TexturesDisabled || !WearEnabled;
+        public bool WearDamageDisabled => TexturesDisabled || !WearDamageEnabled;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearOverrideDisabled))]
         public bool WearHidden { get; set; }
@@ -372,6 +373,125 @@ namespace Advanced_Graphics
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearOverrideDisabled))]
         [SettingsUISlider(min = 0, max = 1000, step = 1, scalarMultiplier = 1)]
         public int WearDepth { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
+        public bool WearDamageEnabled { get; set; }
+        [SettingsUIHidden] public int WearCrackColor { get; set; } = DefaultWearCrackColor;
+        [SettingsUIHidden] public int WearPotholeColor { get; set; } = DefaultWearPotholeColor;
+        [SettingsUIHidden] public int WearPatchColor { get; set; } = DefaultWearPatchColor;
+        // Colour filter over the damage's own asphalt tones; 0xffffff (white) = no filter.
+        public const int NoDamageColor = 0xffffff, DefaultWearCrackColor = NoDamageColor, DefaultWearPotholeColor = NoDamageColor, DefaultWearPatchColor = NoDamageColor;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 600, step = 10, scalarMultiplier = 1)]
+        public int WearCracks { get; set; }
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 25, max = 400, step = 5, scalarMultiplier = 1)]
+        public int WearCrackSize { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearCrackStart { get; set; } = DefaultWearCrackStart;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearCrackOpacity { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
+        public int WearCrackDepth { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = -1, max = 100, step = 1, scalarMultiplier = 1)]
+        public int WearCrackGloss { get; set; } = -1;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 90, step = 5, scalarMultiplier = 1)]
+        public int WearCrackAngle { get; set; } = 0;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearCrackSpread { get; set; } = DefaultWearCrackSpread;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearCrackRandom { get; set; } = DefaultWearCrackRandom;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 300, step = 10, scalarMultiplier = 1)]
+        public int WearPotholes { get; set; }
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 25, max = 400, step = 5, scalarMultiplier = 1)]
+        public int WearPotholeSize { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPotholeStart { get; set; } = DefaultWearPotholeStart;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPotholeOpacity { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
+        public int WearPotholeDepth { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = -1, max = 100, step = 1, scalarMultiplier = 1)]
+        public int WearPotholeGloss { get; set; } = -1;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 90, step = 5, scalarMultiplier = 1)]
+        public int WearPotholeAngle { get; set; } = 0;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPotholeSpread { get; set; } = DefaultWearPotholeSpread;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPotholeRandom { get; set; } = DefaultWearPotholeRandom;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 300, step = 10, scalarMultiplier = 1)]
+        public int WearPatches { get; set; }
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 25, max = 400, step = 5, scalarMultiplier = 1)]
+        public int WearPatchSize { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPatchStart { get; set; } = DefaultWearPatchStart;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPatchOpacity { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
+        public int WearPatchDepth { get; set; } = 100;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = -1, max = 100, step = 1, scalarMultiplier = 1)]
+        public int WearPatchGloss { get; set; } = -1;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 90, step = 5, scalarMultiplier = 1)]
+        public int WearPatchAngle { get; set; } = 0;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPatchSpread { get; set; } = DefaultWearPatchSpread;
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
+        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        public int WearPatchRandom { get; set; } = DefaultWearPatchRandom;
+        public const int DefaultWearCrackStart = 20, DefaultWearPotholeStart = 40, DefaultWearPatchStart = 30;
+        public const int DefaultWearCrackSpread = 30, DefaultWearPotholeSpread = 30, DefaultWearPatchSpread = 30;
+        public const int DefaultWearCrackRandom = 50, DefaultWearPotholeRandom = 40, DefaultWearPatchRandom = 40;
 
         [SettingsUISection(MainSection, TreeGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(GraphicsDisabled))]
@@ -432,10 +552,25 @@ namespace Advanced_Graphics
         public override void SetDefaults()
         {
             ResetEndcapValues();
-            WearEnabled = WearHidden = false;
+            WearEnabled = WearHidden = WearDamageEnabled = false;
             WearColorSelected = false;
             WearColor = 0xffffff;
-            WearOpacity = WearDepth = 100;
+            WearOpacity = WearDepth = WearCrackSize = WearPotholeSize = WearPatchSize = 100;
+            WearCrackOpacity = WearCrackDepth = WearPotholeOpacity = WearPotholeDepth = WearPatchOpacity = WearPatchDepth = 100;
+            WearCracks = WearPotholes = WearPatches = WearCrackAngle = WearPotholeAngle = WearPatchAngle = 0;
+            WearCrackGloss = WearPotholeGloss = WearPatchGloss = -1;
+            WearCrackColor = DefaultWearCrackColor;
+            WearPotholeColor = DefaultWearPotholeColor;
+            WearPatchColor = DefaultWearPatchColor;
+            WearCrackStart = DefaultWearCrackStart;
+            WearPotholeStart = DefaultWearPotholeStart;
+            WearPatchStart = DefaultWearPatchStart;
+            WearCrackSpread = DefaultWearCrackSpread;
+            WearPotholeSpread = DefaultWearPotholeSpread;
+            WearPatchSpread = DefaultWearPatchSpread;
+            WearCrackRandom = DefaultWearCrackRandom;
+            WearPotholeRandom = DefaultWearPotholeRandom;
+            WearPatchRandom = DefaultWearPatchRandom;
             WearGloss = -1;
             ResetRailCrossing();
             UseRoadNormalMap = UseSidewalkNormalMap = UseAlleySidewalkNormalMap = UseRoadGravelNormalMap = UseGravelShoulderNormalMap = UseRailNormalMap = UseGrassNormalMap = false;

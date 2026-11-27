@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Colossal.Mathematics;
+using Game;
+using Game.Common;
+using Game.Net;
+using Game.Prefabs;
+using Game.Tools;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Advanced_Graphics
+{
+    // Cracks, potholes and patches as decals per lane, drawn without entities so nothing is saved.
+    public partial class RoadDamageSystem : GameSystemBase
+    {
+        private struct Spot
+        {
+            internal Matrix4x4 Matrix;
+            internal float3 Position;
+            internal float Chance;
+            internal byte Variant;
+        }
+
+        private sealed class LaneSpots
+        {
+            internal int Hash;
+            internal Spot[] Spots;
+        }
+
+        private struct Kind
+        {
+            internal int Amount, Size, Start, Opacity, Depth, Angle, Spread, Random, Color, Gloss;
+
+            internal static Kind Read(int amount, int maxAmount, int size, int start, int opacity, int depth, int angle, int spread, int random, int color, int gloss) => new Kind
+            {
+                Gloss = Mathf.Clamp(gloss, -1, 100),
+                Amount = Mathf.Clamp(amount, 0, maxAmount), Size = Mathf.Clamp(size, 25, 400), Start = Mathf.Clamp(start, 0, 100), Color = color & 0xffffff,
+                Opacity = Mathf.Clamp(opacity, 0, 100), Depth = Mathf.Clamp(depth, 0, 400), Angle = Mathf.Clamp(angle, 0, 90),
+                Spread = Mathf.Clamp(spread, 0, 100), Random = Mathf.Clamp(random, 0, 100)
+            };
+
+            internal int Placement => unchecked(((((Amount * 401 + Size) * 91 + Angle) * 101 + Spread) * 101) + Random);
+            internal int Look => unchecked(((Start * 101 + Opacity) * 16777259 + Color) * 103 + Gloss);
+        }
+
+        private const float Radius = 260f, RebuildInterval = 0.25f, FadeRange = 0.08f, BoxHeight = 1.2f;
+        private static readonly float[] PerMetre = { 0.1f, 0.035f, 0.03f };
+        private const int Levels = 4, MaxDecals = 4000, LayerMask = 7, DrawOrder = 15;
+
+        private PrefabSystem prefabSystem;
+        private ToolSystem toolSystem;
+        private EntityQuery lanes;
+        private readonly Dictionary<Entity, LaneSpots> spots = new Dictionary<Entity, LaneSpots>();
+        private readonly Dictionary<Entity, (bool Damage, float Width)> laneTypes = new Dictionary<Entity, (bool, float)>();
+        private readonly List<Matrix4x4>[] batches = Enumerable.Range(0, Variants * Levels).Select(_ => new List<Matrix4x4>()).ToArray();
+        private readonly MaterialPropertyBlock[] blocks = Enumerable.Range(0, Kinds * Levels).Select(_ => new MaterialPropertyBlock()).ToArray();
+        private readonly List<UnityEngine.Object> owned = new List<UnityEngine.Object>();
+        private readonly List<(float Distance, int Batch, Matrix4x4 Matrix)> candidates = new List<(float, int, Matrix4x4)>();
+        private Material[] materials;
+        private Mesh box;
+        private Task<Painted[]> painting;
+        private Painted[] waiting, current;
+        private readonly int[] colored = { -1, -1, -1 }, glossed = { -2, -2, -2 };
+        private float maskWrite2 = 11f, maskWrite3 = 8f;
+        private int paintedDepth = -1, wantedDepth = -1, placement, look;
+        private readonly Kind[] kinds = new Kind[Kinds];
+        private float settleAt, nextRebuild, nextTemplateSearch, nextLog;
+        private Vector3 lastCamera;
+        private bool active;
+
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+            prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
+            toolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
+            lanes = GetEntityQuery(ComponentType.ReadOnly<LaneCondition>(), ComponentType.ReadOnly<Game.Net.Curve>(), ComponentType.ReadOnly<Game.Net.CarLane>(),
+                ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+        }
+
+        protected override void OnDestroy()
+        {
+            Release();
+            base.OnDestroy();
+        }
+
+        protected override void OnUpdate()
+        {
+            var s = Mod.ActiveSetting;
+            if (s == null || !s.TexturesEnabled || !s.WearDamageEnabled ||
+                ((s.WearCracks <= 0 || s.WearCrackOpacity <= 0) && (s.WearPotholes <= 0 || s.WearPotholeOpacity <= 0) &&
+                 (s.WearPatches <= 0 || s.WearPatchOpacity <= 0)))
+            {
+                if (active) Release();
+                return;
+            }
+            active = true;
+            ReadSettings(s);
+            if (!PrepareMaterials()) return;
+            if (toolSystem.activeInfoview != null) return;
+            var camera = Camera.main;
+            if (camera == null) return;
+            var position = camera.transform.position;
+            if (UnityEngine.Time.unscaledTime >= nextRebuild || (position - lastCamera).sqrMagnitude > 400f)
+            {
+                nextRebuild = UnityEngine.Time.unscaledTime + RebuildInterval;
+                lastCamera = position;
+                try { Rebuild(position); }
+                catch (Exception ex)
+                {
+                    Mod.ErrorLater(ex, "Road damage decals could not be placed.");
+                    Release();
+                    return;
+                }
+            }
+            Draw();
+        }
+
+        private void ReadSettings(Setting s)
+        {
+            kinds[Crack] = Kind.Read(s.WearCracks, 600, s.WearCrackSize, s.WearCrackStart, s.WearCrackOpacity, s.WearCrackDepth,
+                s.WearCrackAngle, s.WearCrackSpread, s.WearCrackRandom, s.WearCrackColor, s.WearCrackGloss);
+            kinds[Pothole] = Kind.Read(s.WearPotholes, 300, s.WearPotholeSize, s.WearPotholeStart, s.WearPotholeOpacity, s.WearPotholeDepth,
+                s.WearPotholeAngle, s.WearPotholeSpread, s.WearPotholeRandom, s.WearPotholeColor, s.WearPotholeGloss);
+            kinds[Patch] = Kind.Read(s.WearPatches, 300, s.WearPatchSize, s.WearPatchStart, s.WearPatchOpacity, s.WearPatchDepth,
+                s.WearPatchAngle, s.WearPatchSpread, s.WearPatchRandom, s.WearPatchColor, s.WearPatchGloss);
+            int nextPlacement = unchecked((kinds[Crack].Placement * 7919 + kinds[Pothole].Placement) * 7919 + kinds[Patch].Placement);
+            // New layout: refill the spot cache for the lanes in view.
+            if (nextPlacement != placement)
+            {
+                placement = nextPlacement;
+                spots.Clear();
+                nextRebuild = 0f;
+            }
+            int nextLook = unchecked((kinds[Crack].Look * 10201 + kinds[Pothole].Look) * 10201 + kinds[Patch].Look);
+            if (nextLook != look)
+            {
+                look = nextLook;
+                UpdateBlocks();
+                nextRebuild = 0f;
+            }
+            // Depth is baked into the normal maps: wait until the sliders rest.
+            int depth = (kinds[Crack].Depth * 1000 + kinds[Pothole].Depth) * 1000 + kinds[Patch].Depth;
+            if (depth != wantedDepth)
+            {
+                wantedDepth = depth;
+                settleAt = UnityEngine.Time.unscaledTime + (materials != null ? 0.4f : 0f);
+            }
+        }
+
+        // The decal shader only uses the alpha of _BaseColor; the colour is baked into the texture.
+        private void UpdateBlocks()
+        {
+            for (int kind = 0; kind < Kinds; kind++)
+            {
+                var tint = Color.white;
+                float opacity = Opacity(kind);
+                for (int level = 0; level < Levels; level++)
+                {
+                    tint.a = opacity * (level + 1) / Levels;
+                    blocks[kind * Levels + level].SetColor("_BaseColor", tint);
+                }
+                tint.a = opacity;
+                if (materials != null)
+                    for (int v = 0; v < Variants; v++)
+                        if (KindOf(v) == kind) materials[v].SetColor("_BaseColor", tint);
+            }
+            Recolor();
+        }
+
+        // Own asphalt tones per kind, a little darker than the road.
+        private static readonly int[] Natural = { 0x161615, 0x252421, 0x2d2c29 };
+
+        private void Recolor()
+        {
+            if (materials == null || current == null) return;
+            for (int kind = 0; kind < Kinds; kind++)
+            {
+                if (colored[kind] != kinds[kind].Color)
+                {
+                    colored[kind] = kinds[kind].Color;
+                    for (int v = 0; v < Variants; v++)
+                        if (KindOf(v) == kind)
+                            SetTexture(materials[v], "_BaseColorMap", Upload(Colorize(current[v], Natural[kind], kinds[kind].Color), current[v].Size, false, v + " colour"));
+                }
+                if (glossed[kind] != kinds[kind].Gloss)
+                {
+                    // Gloss −1: the mask is not written, the road keeps its own gloss.
+                    glossed[kind] = kinds[kind].Gloss;
+                    bool own = kinds[kind].Gloss >= 0;
+                    for (int v = 0; v < Variants; v++)
+                    {
+                        if (KindOf(v) != kind) continue;
+                        materials[v].SetFloat("_DecalColorMask2", own ? maskWrite2 : 0f);
+                        materials[v].SetFloat("_DecalColorMask3", own ? maskWrite3 : 0f);
+                        if (own) SetTexture(materials[v], "_MaskMap", Upload(Masked(current[v], kinds[kind].Gloss), current[v].Size, true, v + " mask"));
+                    }
+                }
+            }
+        }
+
+        private float Opacity(int kind) => kinds[kind].Opacity / 100f;
+
+        private bool PrepareMaterials()
+        {
+            if (painting != null)
+            {
+                if (!painting.IsCompleted) return materials != null;
+                var task = painting;
+                painting = null;
+                if (task.IsFaulted) Mod.ErrorLater(task.Exception?.GetBaseException(), "Road damage textures could not be painted.");
+                else waiting = task.Result;
+            }
+            if (waiting != null && ApplyTextures(waiting)) waiting = null;
+            if (painting == null && paintedDepth != wantedDepth && UnityEngine.Time.unscaledTime >= settleAt)
+            {
+                int depth = wantedDepth, crackDepth = kinds[Crack].Depth, potholeDepth = kinds[Pothole].Depth, patchDepth = kinds[Patch].Depth;
+                paintedDepth = depth;
+                painting = Task.Run(() => PaintAll(crackDepth, potholeDepth, patchDepth));
+            }
+            return materials != null;
+        }
+
+        private bool ApplyTextures(Painted[] painted)
+        {
+            if (materials == null)
+            {
+                if (UnityEngine.Time.unscaledTime < nextTemplateSearch) return false;
+                // Copy of a game lane marking decal: its keywords make the copy render.
+                var template = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.shader != null &&
+                    m.shader.name == "BH/Decals/DefaultDecalShader" && m.name.StartsWith("Batch (LaneMarkings", StringComparison.Ordinal));
+                if (template == null)
+                {
+                    nextTemplateSearch = UnityEngine.Time.unscaledTime + 5f;
+                    return false;
+                }
+                box = CreateBox();
+                owned.Add(box);
+                materials = new Material[Variants];
+                for (int v = 0; v < Variants; v++)
+                {
+                    var m = new Material(template) { name = "EGT Road damage " + v };
+                    m.DisableKeyword("ENABLE_VT");
+                    m.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
+                    m.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
+                    // The game keeps the decal layer mask as the bits of a float.
+                    m.SetFloat("colossal_DecalLayerMask", BitConverter.Int32BitsToSingle(LayerMask));
+                    maskWrite2 = template.GetFloat("_DecalColorMask2");
+                    maskWrite3 = template.GetFloat("_DecalColorMask3");
+                    // Above the lane wear (queue 2010); patches cover cracks, potholes cover both.
+                    int order = DrawOrder + (KindOf(v) == Crack ? 0 : KindOf(v) == Patch ? 1 : 2);
+                    m.SetFloat("_DrawOrder", order);
+                    m.renderQueue = 2000 + order;
+                    m.enableInstancing = true;
+                    materials[v] = m;
+                    owned.Add(m);
+                }
+                UpdateBlocks();
+            }
+            for (int v = 0; v < Variants; v++)
+            {
+                var p = painted[v];
+                SetTexture(materials[v], "_NormalMap", Upload(p.Normal, p.Size, true, v + " normal"));
+            }
+            current = painted;
+            for (int kind = 0; kind < Kinds; kind++)
+            {
+                colored[kind] = -1;
+                glossed[kind] = -2;
+            }
+            Recolor();
+            return true;
+        }
+
+        private void SetTexture(Material material, string slot, Texture2D texture)
+        {
+            var old = material.GetTexture(slot);
+            if (old != null && owned.Remove(old)) UnityEngine.Object.Destroy(old);
+            material.SetTexture(slot, texture);
+            owned.Add(texture);
+        }
+
+        private void Rebuild(Vector3 camera)
+        {
+            foreach (var batch in batches) batch.Clear();
+            candidates.Clear();
+            float from = 1f;
+            foreach (var kind in kinds)
+                if (kind.Amount > 0 && kind.Opacity > 0) from = Mathf.Min(from, kind.Start / 100f);
+            float3 eye = camera;
+            using (var entities = lanes.ToEntityArray(Allocator.Temp))
+            using (var curves = lanes.ToComponentDataArray<Game.Net.Curve>(Allocator.Temp))
+            using (var conditions = lanes.ToComponentDataArray<LaneCondition>(Allocator.Temp))
+            using (var prefabs = lanes.ToComponentDataArray<PrefabRef>(Allocator.Temp))
+            {
+                for (int i = 0; i < entities.Length; i++)
+                {
+                    float wear = math.saturate(conditions[i].m_Wear / 10f);
+                    if (wear <= 0f || wear < from) continue;
+                    var curve = curves[i];
+                    float reach = Radius + curve.m_Length * 0.5f;
+                    if (math.distancesq(MathUtils.Position(curve.m_Bezier, 0.5f), eye) > reach * reach) continue;
+                    var type = LaneType(prefabs[i].m_Prefab);
+                    if (!type.Damage) continue;
+                    foreach (var spot in GetSpots(entities[i], curve, type.Width))
+                    {
+                        var kind = kinds[KindOf(spot.Variant)];
+                        if (kind.Opacity <= 0) continue;
+                        float start = kind.Start / 100f;
+                        float threshold = start + spot.Chance * (1f - start) * 0.999f;
+                        if (wear < threshold) continue;
+                        float distance = math.distancesq(spot.Position, eye);
+                        if (distance > Radius * Radius) continue;
+                        int level = Mathf.Clamp(Mathf.CeilToInt(math.saturate((wear - threshold) / FadeRange) * Levels) - 1, 0, Levels - 1);
+                        candidates.Add((distance, spot.Variant * Levels + level, spot.Matrix));
+                    }
+                }
+            }
+            // Too many: keep the nearest.
+            if (candidates.Count > MaxDecals) candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            for (int i = 0; i < candidates.Count && i < MaxDecals; i++) batches[candidates[i].Batch].Add(candidates[i].Matrix);
+            if (spots.Count > 40000) spots.Clear();
+            if (Mod.DebugBackendEnabled && UnityEngine.Time.unscaledTime >= nextLog)
+            {
+                nextLog = UnityEngine.Time.unscaledTime + 10f;
+                Mod.LogLater("Road damage decals: " + Math.Min(candidates.Count, MaxDecals) + " drawn of " + candidates.Count +
+                    ", lanes cached " + spots.Count + ", lane types " + laneTypes.Count(t => !t.Value.Damage) + " without damage of " + laneTypes.Count);
+            }
+        }
+
+        private (bool Damage, float Width) LaneType(Entity prefab)
+        {
+            if (laneTypes.TryGetValue(prefab, out var type)) return type;
+            float width = EntityManager.HasComponent<NetLaneData>(prefab) ? EntityManager.GetComponentData<NetLaneData>(prefab).m_Width : 3f;
+            // Gravel roads get no cracks or potholes.
+            bool damage = (prefabSystem.GetPrefabName(prefab) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) < 0;
+            if (damage && EntityManager.HasBuffer<SubMesh>(prefab))
+                foreach (var sub in EntityManager.GetBuffer<SubMesh>(prefab, true))
+                    if ((prefabSystem.GetPrefabName(sub.m_SubMesh) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) >= 0) damage = false;
+            type = (damage, width > 0.5f ? width : 3f);
+            laneTypes[prefab] = type;
+            return type;
+        }
+
+        private Spot[] GetSpots(Entity lane, Game.Net.Curve curve, float width)
+        {
+            var a = curve.m_Bezier.a;
+            var d = curve.m_Bezier.d;
+            int hash = (int)math.hash(new int4((int)math.round(a.x * 10f), (int)math.round(a.z * 10f), (int)math.round(d.x * 10f), (int)math.round(d.z * 10f)));
+            if (spots.TryGetValue(lane, out var cached) && cached.Hash == hash) return cached.Spots;
+            var list = new List<Spot>();
+            var cracks = new List<(float3 Position, float Radius)>();
+            var potholes = new List<(float3 Position, float Radius)>();
+            var patches = new List<(float3 Position, float Radius)>();
+            // Own random sequence per kind, so changing one leaves the others in place.
+            Place(curve, width, Crack, hash, list, cracks, null);
+            Place(curve, width, Pothole, hash, list, potholes, null);
+            // Patches on potholes are dropped instead of moved.
+            Place(curve, width, Patch, hash, list, patches, potholes);
+            var result = list.ToArray();
+            spots[lane] = new LaneSpots { Hash = hash, Spots = result };
+            return result;
+        }
+
+        private void Place(Game.Net.Curve curve, float width, int kindIndex, int hash, List<Spot> list,
+            List<(float3 Position, float Radius)> taken, List<(float3 Position, float Radius)> avoid)
+        {
+            var kind = kinds[kindIndex];
+            var random = new Unity.Mathematics.Random(math.hash(new uint2((uint)hash, (uint)kindIndex + 1u)) | 1u);
+            int count = Math.Min(256, (int)math.floor(curve.m_Length * PerMetre[kindIndex] * kind.Amount / 100f + random.NextFloat()));
+            if (count <= 0) return;
+            bool isCrack = kindIndex == Crack;
+            float chaos = kind.Random / 100f, spread = kind.Spread / 100f;
+            int first = kindIndex == Crack ? 0 : kindIndex == Pothole ? CrackVariants : CrackVariants + PotholeVariants;
+            int last = kindIndex == Crack ? CrackVariants : kindIndex == Pothole ? CrackVariants + PotholeVariants : Variants;
+            for (int i = 0; i < count; i++)
+            {
+                byte variant = (byte)random.NextInt(first, last);
+                float scale = 1f + (random.NextFloat() - 0.5f) * chaos;
+                float size, footprint;
+                if (isCrack)
+                {
+                    size = 2.4f * kind.Size / 100f * scale;
+                    footprint = size * 0.44f;
+                }
+                else
+                {
+                    bool pothole = kindIndex == Pothole;
+                    footprint = math.min((pothole ? 0.45f : 0.75f) * kind.Size / 100f * scale, width * 0.45f);
+                    size = footprint / (pothole ? 0.43f : 0.47f);
+                }
+                // Texture U runs across the lane in the box: +90° puts 0° along the lane.
+                float turn = math.radians(kind.Angle) + (random.NextFloat() - 0.5f) * math.PI * chaos;
+                float angle = turn + math.PI / 2f + (random.NextBool() ? math.PI : 0f);
+                // Sideways reach depends on direction: cracks are thin, patches longer than wide.
+                float side = kindIndex == Crack ? size * (0.44f * math.abs(math.sin(turn)) + 0.04f) :
+                    kindIndex == Patch ? size * (0.44f * math.abs(math.sin(turn)) + 0.36f * math.abs(math.cos(turn))) : footprint;
+                float chance = random.NextFloat();
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    float even = (i + 0.5f) / count;
+                    float t = math.clamp(attempt == 0 ? math.lerp(even, random.NextFloat(), chaos) : random.NextFloat(), 0.03f, 0.97f);
+                    var position = MathUtils.Position(curve.m_Bezier, t);
+                    var tangent = MathUtils.Tangent(curve.m_Bezier, t);
+                    if (math.lengthsq(tangent) < 1e-6f) break;
+                    var forward = math.normalize(tangent);
+                    var right = math.normalize(math.cross(new float3(0f, 1f, 0f), forward));
+                    // Spread 0 % = wheel tracks, 100 % = whole lane width.
+                    float limit = math.max(0f, width * 0.5f - side);
+                    float track = (random.NextBool() ? -1f : 1f) * width * 0.22f;
+                    float scatter = (random.NextFloat() - 0.5f) * chaos * width * 0.6f;
+                    float offset = math.clamp(math.lerp(track, random.NextFloat(-0.5f, 0.5f) * width, spread) + scatter, -limit, limit);
+                    position += right * offset;
+                    bool clear = true;
+                    foreach (var other in taken)
+                        if (math.distancesq(other.Position, position) < math.square((other.Radius + footprint) * (isCrack ? 0.6f : 1.05f))) { clear = false; break; }
+                    if (!clear) continue;
+                    if (avoid != null && avoid.Exists(other => math.distancesq(other.Position, position) < math.square((other.Radius + footprint) * 1.05f))) break;
+                    taken.Add((position, footprint));
+                    var rotation = math.mul(quaternion.LookRotationSafe(forward, new float3(0f, 1f, 0f)), quaternion.RotateY(angle));
+                    list.Add(new Spot
+                    {
+                        Matrix = Matrix4x4.TRS(position, rotation, new Vector3(size, BoxHeight, size)),
+                        Position = position,
+                        Chance = chance,
+                        Variant = variant
+                    });
+                    break;
+                }
+            }
+        }
+
+        // One draw per decal: instancing is not proven for the game's decal shaders.
+        private void Draw()
+        {
+            for (int b = 0; b < batches.Length; b++)
+            {
+                var list = batches[b];
+                if (list.Count == 0) continue;
+                var rp = new RenderParams(materials[b / Levels])
+                {
+                    layer = 0,
+                    renderingLayerMask = uint.MaxValue,
+                    shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                    receiveShadows = false,
+                    matProps = blocks[KindOf(b / Levels) * Levels + b % Levels]
+                };
+                foreach (var matrix in list)
+                {
+                    rp.worldBounds = new Bounds(matrix.GetColumn(3), matrix.lossyScale * 1.5f);
+                    Graphics.RenderMesh(rp, box, 0, matrix);
+                }
+            }
+        }
+
+        private void Release()
+        {
+            active = false;
+            painting = null;
+            waiting = current = null;
+            for (int kind = 0; kind < Kinds; kind++)
+            {
+                colored[kind] = -1;
+                glossed[kind] = -2;
+            }
+            paintedDepth = -1;
+            placement = look = 0;
+            wantedDepth = -1;
+            spots.Clear();
+            laneTypes.Clear();
+            candidates.Clear();
+            foreach (var batch in batches) batch.Clear();
+            foreach (var o in owned)
+                if (o != null) UnityEngine.Object.Destroy(o);
+            owned.Clear();
+            materials = null;
+            box = null;
+        }
+
+        private static Mesh CreateBox()
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                var mesh = UnityEngine.Object.Instantiate(go.GetComponent<MeshFilter>().sharedMesh);
+                mesh.name = "EGT Road damage box";
+                return mesh;
+            }
+            finally { UnityEngine.Object.Destroy(go); }
+        }
+    }
+}

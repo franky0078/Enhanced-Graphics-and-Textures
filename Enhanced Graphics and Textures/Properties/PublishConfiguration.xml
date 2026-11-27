@@ -154,7 +154,7 @@
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="1.9.0" />
+	<ModVersion Value="2.0.0" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.6.*" />
@@ -162,11 +162,7 @@
 	<ChangeLog>
 		Latest changes:
 
-		- added contact shadow and ssao settings
-		- added fog density
-		- added exposure compensation and exposure adaptation speed.
-		- optimizing code, texture reloads and memory usage
-		- fix shadow resolution and distance settings
+		- added roadwear abnutzung
 
 	</ChangeLog>
 

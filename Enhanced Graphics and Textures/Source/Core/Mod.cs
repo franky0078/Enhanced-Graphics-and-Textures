@@ -74,6 +74,7 @@ namespace Advanced_Graphics
             updateSystem.UpdateAfter<GraphicsCameraSystem, Game.Rendering.LightingSystem>(SystemUpdatePhase.PreCulling);
             updateSystem.UpdateAt<RoadWearSystem>(SystemUpdatePhase.Rendering);
             RoadWear = updateSystem.World.GetOrCreateSystemManaged<RoadWearSystem>();
+            updateSystem.UpdateAt<RoadDamageSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<GrassSurfaceSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<FootpathSurfaceSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<RoadMaterialInspector>(SystemUpdatePhase.Rendering);

@@ -79,6 +79,19 @@ namespace Advanced_Graphics
                 {
                     foreach (var name in ResetKeys) ResetValue(s, name);
                 }
+                else if (input == "wear")
+                {
+                    foreach (var name in WearKeys) ResetValue(s, name);
+                }
+                else if (input == "crack" || input == "pothole" || input == "patch")
+                {
+                    // Reset one kind of damage.
+                    string prefix = input == "crack" ? "WearCrack" : input == "pothole" ? "WearPothole" : "WearPatch";
+                    string amount = input == "crack" ? "WearCracks" : input == "pothole" ? "WearPotholes" : "WearPatches";
+                    foreach (var name in DamageKeys)
+                        if (name == amount || (name.StartsWith(prefix, StringComparison.Ordinal) && !name.StartsWith(prefix + "s", StringComparison.Ordinal)))
+                            ResetValue(s, name);
+                }
                 else if (!ResetValue(s, input)) return;
             }
             else
@@ -92,6 +105,38 @@ namespace Advanced_Graphics
                     case "WearDepth": s.WearDepth = ClampInt(value, 0, 1000); break;
                     case "WearGloss": s.WearGloss = ClampInt(value, -1, 100); break;
                     case "WearColor": s.WearColor = ClampInt(value, 0, 16777215); s.WearColorSelected = true; break;
+                    case "WearCracks": s.WearCracks = ClampInt(value, 0, 600); break;
+                    case "WearCrackSize": s.WearCrackSize = ClampInt(value, 25, 400); break;
+                    case "WearPotholes": s.WearPotholes = ClampInt(value, 0, 300); break;
+                    case "WearPatches": s.WearPatches = ClampInt(value, 0, 300); break;
+                    case "WearCrackOpacity": s.WearCrackOpacity = ClampInt(value, 0, 100); break;
+                    case "WearCrackDepth": s.WearCrackDepth = ClampInt(value, 0, 400); break;
+                    case "WearCrackGloss": s.WearCrackGloss = ClampInt(value, -1, 100); break;
+                    case "WearCrackAngle": s.WearCrackAngle = ClampInt(value, 0, 90); break;
+                    case "WearCrackSpread": s.WearCrackSpread = ClampInt(value, 0, 100); break;
+                    case "WearCrackRandom": s.WearCrackRandom = ClampInt(value, 0, 100); break;
+                    case "WearPotholeOpacity": s.WearPotholeOpacity = ClampInt(value, 0, 100); break;
+                    case "WearPatchOpacity": s.WearPatchOpacity = ClampInt(value, 0, 100); break;
+                    case "WearPotholeDepth": s.WearPotholeDepth = ClampInt(value, 0, 400); break;
+                    case "WearPotholeGloss": s.WearPotholeGloss = ClampInt(value, -1, 100); break;
+                    case "WearPatchDepth": s.WearPatchDepth = ClampInt(value, 0, 400); break;
+                    case "WearPatchGloss": s.WearPatchGloss = ClampInt(value, -1, 100); break;
+                    case "WearPotholeAngle": s.WearPotholeAngle = ClampInt(value, 0, 90); break;
+                    case "WearPatchAngle": s.WearPatchAngle = ClampInt(value, 0, 90); break;
+                    case "WearPotholeSpread": s.WearPotholeSpread = ClampInt(value, 0, 100); break;
+                    case "WearPatchSpread": s.WearPatchSpread = ClampInt(value, 0, 100); break;
+                    case "WearPotholeRandom": s.WearPotholeRandom = ClampInt(value, 0, 100); break;
+                    case "WearPatchRandom": s.WearPatchRandom = ClampInt(value, 0, 100); break;
+                    case "WearDamageEnabled": s.WearDamageEnabled = value != 0; break;
+                    case "WearCrackColor": s.WearCrackColor = ClampInt(value, 0, 16777215); break;
+                    case "WearPotholeColor": s.WearPotholeColor = ClampInt(value, 0, 16777215); break;
+                    case "WearPatchColor": s.WearPatchColor = ClampInt(value, 0, 16777215); break;
+                    case "WearPotholeSize": s.WearPotholeSize = ClampInt(value, 25, 400); break;
+                    case "WearPatchSize": s.WearPatchSize = ClampInt(value, 25, 400); break;
+                    case "WearLayoutTest": RoadWearSystem.LayoutTest = Mod.DebugMode && value != 0; break;
+                    case "WearCrackStart": s.WearCrackStart = ClampInt(value, 0, 100); break;
+                    case "WearPotholeStart": s.WearPotholeStart = ClampInt(value, 0, 100); break;
+                    case "WearPatchStart": s.WearPatchStart = ClampInt(value, 0, 100); break;
                     case "TreeLodDistance": s.TreeLodDistance = ClampInt(value, 10, 500); break;
                     case "GlobalDetailScalePercent": s.GlobalDetailScalePercent = ClampInt(value, 10, 500); break;
                     case "TerrainTessellationLevel": s.TerrainTessellationLevel = value < 0.5f ? 0 : ClampInt(value, 1, 16); break;
@@ -125,10 +170,18 @@ namespace Advanced_Graphics
             QueueSave();
         }
 
+        // The road wear tab lives in the texture editor and has its own reset buttons.
+        private static readonly string[] WearKeys = {
+            "WearEnabled", "WearHidden", "WearOpacity", "WearDepth", "WearGloss", "WearColor" };
+        private static readonly string[] DamageKeys = {
+            "WearCrackColor", "WearPotholeColor", "WearPatchColor", "WearCracks", "WearPotholes", "WearPatches",
+            "WearCrackSize", "WearCrackStart", "WearCrackOpacity", "WearCrackDepth", "WearCrackGloss", "WearCrackAngle", "WearCrackSpread", "WearCrackRandom",
+            "WearPotholeSize", "WearPotholeStart", "WearPotholeOpacity", "WearPotholeDepth", "WearPotholeGloss", "WearPotholeAngle", "WearPotholeSpread", "WearPotholeRandom",
+            "WearPatchSize", "WearPatchStart", "WearPatchOpacity", "WearPatchDepth", "WearPatchGloss", "WearPatchAngle", "WearPatchSpread", "WearPatchRandom" };
+
         private static readonly string[] ResetKeys = {
             "TreeLodDistance", "GlobalDetailScalePercent", "TerrainTessellationLevel", "TerrainPatchSizeUnits",
             "ShadowResolution", "ShadowDistancePercent", "SmallShadowCasterThreshold", "TaaSharpenStrength", "TaaStabilityEnabled", "TaaStabilityStrength",
-            "WearEnabled", "WearHidden", "WearOpacity", "WearDepth", "WearGloss", "WearColor",
             "BloomMode", "SunBloomStrength", "SkyExposure",
             "ContactShadowsEnabled", "ContactShadowLength", "ContactShadowOpacityPercent", "ContactShadowDistance",
             "AmbientOcclusionStrengthPercent", "AmbientOcclusionRadiusPercent", "ShadowCascadeFocus",
@@ -145,6 +198,37 @@ namespace Advanced_Graphics
                 case "WearDepth": s.WearDepth = 100; break;
                 case "WearGloss": s.WearGloss = -1; break;
                 case "WearColor": s.WearColor = 16777215; s.WearColorSelected = false; break;
+                case "WearCracks": s.WearCracks = 0; break;
+                case "WearCrackSize": s.WearCrackSize = 100; break;
+                case "WearPotholes": s.WearPotholes = 0; break;
+                case "WearPatches": s.WearPatches = 0; break;
+                case "WearCrackOpacity": s.WearCrackOpacity = 100; break;
+                case "WearCrackDepth": s.WearCrackDepth = 100; break;
+                case "WearCrackGloss": s.WearCrackGloss = -1; break;
+                case "WearCrackAngle": s.WearCrackAngle = 0; break;
+                case "WearCrackSpread": s.WearCrackSpread = Setting.DefaultWearCrackSpread; break;
+                case "WearCrackRandom": s.WearCrackRandom = Setting.DefaultWearCrackRandom; break;
+                case "WearPotholeOpacity": s.WearPotholeOpacity = 100; break;
+                case "WearPatchOpacity": s.WearPatchOpacity = 100; break;
+                case "WearPotholeDepth": s.WearPotholeDepth = 100; break;
+                case "WearPotholeGloss": s.WearPotholeGloss = -1; break;
+                case "WearPatchDepth": s.WearPatchDepth = 100; break;
+                case "WearPatchGloss": s.WearPatchGloss = -1; break;
+                case "WearPotholeAngle": s.WearPotholeAngle = 0; break;
+                case "WearPatchAngle": s.WearPatchAngle = 0; break;
+                case "WearPotholeSpread": s.WearPotholeSpread = Setting.DefaultWearPotholeSpread; break;
+                case "WearPatchSpread": s.WearPatchSpread = Setting.DefaultWearPatchSpread; break;
+                case "WearPotholeRandom": s.WearPotholeRandom = Setting.DefaultWearPotholeRandom; break;
+                case "WearPatchRandom": s.WearPatchRandom = Setting.DefaultWearPatchRandom; break;
+                case "WearDamageEnabled": s.WearDamageEnabled = false; break;
+                case "WearCrackColor": s.WearCrackColor = Setting.DefaultWearCrackColor; break;
+                case "WearPotholeColor": s.WearPotholeColor = Setting.DefaultWearPotholeColor; break;
+                case "WearPatchColor": s.WearPatchColor = Setting.DefaultWearPatchColor; break;
+                case "WearPotholeSize": s.WearPotholeSize = 100; break;
+                case "WearPatchSize": s.WearPatchSize = 100; break;
+                case "WearCrackStart": s.WearCrackStart = Setting.DefaultWearCrackStart; break;
+                case "WearPotholeStart": s.WearPotholeStart = Setting.DefaultWearPotholeStart; break;
+                case "WearPatchStart": s.WearPatchStart = Setting.DefaultWearPatchStart; break;
                 case "TreeLodDistance": s.TreeLodDistance = 100; break;
                 case "GlobalDetailScalePercent": s.GlobalDetailScalePercent = 100; break;
                 case "TerrainTessellationLevel": s.TerrainTessellationLevel = Setting.DefaultTerrainTessellation; break;
@@ -197,6 +281,43 @@ namespace Advanced_Graphics
             Add(json, "WearGloss", s.WearGloss);
             Add(json, "WearMatches", Mod.RoadWear?.MatchCount ?? -1);
             Add(json, "WearColor", s.WearColor);
+            Add(json, "WearCracks", s.WearCracks);
+            Add(json, "WearCrackSize", s.WearCrackSize);
+            Add(json, "WearPotholes", s.WearPotholes);
+            Add(json, "WearPatches", s.WearPatches);
+            Add(json, "WearCrackOpacity", s.WearCrackOpacity);
+            Add(json, "WearCrackDepth", s.WearCrackDepth);
+            Add(json, "WearCrackGloss", s.WearCrackGloss);
+            Add(json, "WearCrackAngle", s.WearCrackAngle);
+            Add(json, "WearCrackSpread", s.WearCrackSpread);
+            Add(json, "WearCrackRandom", s.WearCrackRandom);
+            Add(json, "WearPotholeOpacity", s.WearPotholeOpacity);
+            Add(json, "WearPatchOpacity", s.WearPatchOpacity);
+            Add(json, "WearPotholeDepth", s.WearPotholeDepth);
+            Add(json, "WearPotholeGloss", s.WearPotholeGloss);
+            Add(json, "WearPatchDepth", s.WearPatchDepth);
+            Add(json, "WearPatchGloss", s.WearPatchGloss);
+            Add(json, "WearPotholeAngle", s.WearPotholeAngle);
+            Add(json, "WearPatchAngle", s.WearPatchAngle);
+            Add(json, "WearPotholeSpread", s.WearPotholeSpread);
+            Add(json, "WearPatchSpread", s.WearPatchSpread);
+            Add(json, "WearPotholeRandom", s.WearPotholeRandom);
+            Add(json, "WearPatchRandom", s.WearPatchRandom);
+            Add(json, "WearDamageEnabled", s.WearDamageEnabled ? 1 : 0);
+            Add(json, "WearCrackColor", s.WearCrackColor);
+            Add(json, "WearPotholeColor", s.WearPotholeColor);
+            Add(json, "WearPatchColor", s.WearPatchColor);
+            Add(json, "WearPotholeSize", s.WearPotholeSize);
+            Add(json, "WearPatchSize", s.WearPatchSize);
+            Add(json, "WearCrackStart", s.WearCrackStart);
+            Add(json, "WearPotholeStart", s.WearPotholeStart);
+            Add(json, "WearPatchStart", s.WearPatchStart);
+            Add(json, "TexturesEnabled", s.TexturesEnabled ? 1 : 0);
+            Add(json, "Debug", Mod.DebugMode ? 1 : 0);
+            Add(json, "WearLayoutTest", RoadWearSystem.LayoutTest ? 1 : 0);
+            Add(json, "WearLanes", Mod.RoadWear?.WearLanes ?? -1);
+            Add(json, "WearAverage", Mod.RoadWear?.WearAverage ?? 0f);
+            Add(json, "WearWorn", Mod.RoadWear?.WearWorn ?? 0f);
             Add(json, "TreeLodDistance", s.TreeLodDistance);
             Add(json, "GlobalDetailScalePercent", s.GlobalDetailScalePercent);
             Add(json, "TerrainTessellationLevel", s.TerrainTessellationLevel);

@@ -3,6 +3,7 @@ import { bindValue, trigger, useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
 import { Scrollable, Tooltip } from "cs2/ui";
 import styles from "./road-panel.module.scss";
+import { WearTab, WearColorKind, WearKey, damageColorKeys, setWearSetting, useWearState } from "./wear-tab";
 
 const group = "Advanced_Graphics";
 const normalMapFlags$ = bindValue<string>(group, "normalMapFlags", "0,0,0,0,0,0,0");
@@ -74,9 +75,10 @@ const crossingControls: { key: Key; label: string; min: number; max: number; ste
 export type SliderControl = { key: string; label: string; min: number; max: number; step: number };
 type Control = SliderControl;
 
-export function RoadSlider({ control, label, description, value, displayValue, onChange, onCommit }: {
+export function RoadSlider({ control, label, description, value, displayValue, onChange, onCommit, onReset, resetLabel }: {
     control: Control; label: string; description: string; value: number; displayValue?: string;
     onChange: (value: number, dragging?: boolean) => void; onCommit: () => void;
+    onReset?: () => void; resetLabel?: string;
 }) {
     const precision = Math.max(0, -Math.floor(Math.log10(control.step)));
     const track = React.useRef<HTMLDivElement>(null);
@@ -167,6 +169,8 @@ export function RoadSlider({ control, label, description, value, displayValue, o
                     if (event.key === "Escape") { numberCancelled.current = true; event.currentTarget.blur(); }
                 }}
                 onBlur={commitNumber} />}
+        {onReset && <button type="button" className={`${styles.reset} ${styles.rowReset}`} title={resetLabel} aria-label={resetLabel}
+            onClick={onReset}>↺</button>}
     </div>;
 }
 
@@ -197,7 +201,10 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
     const [colorStart, setColorStart] = React.useState({ x: 650, y: 100 });
     const { translate } = useLocalization();
     const [open, setOpen] = React.useState(false);
-    const [colorOpen, setColorOpen] = React.useState<"surface" | "crossing" | null>(null);
+    const [colorOpen, setColorOpen] = React.useState<"surface" | "crossing" | WearColorKind | null>(null);
+    const [wearTab, setWearTab] = React.useState(false);
+    const wear = useWearState();
+    const wearVisible = wear.TexturesEnabled !== 0;
     const [surface, setSurface] = React.useState<Surface>("road");
     const [position, setPosition] = React.useState({ x: 86, y: 100 });
     const [draft, setDraft] = React.useState<State>(initial);
@@ -289,7 +296,14 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
     };
     if (!surfaces.some(key => values[key].show)) return null;
     const titles: Record<Surface, string> = { curb: text("Curb", "Curb"), footpath: text("FootpathTitle", "Footpath"), grass: text("GrassTitle", "Sidewalk grass"), road: text("Title", "Road"), sidewalk: text("Sidewalk", "Sidewalk"), alley: text("AlleySidewalk", "Small-road sidewalk"), rail: text("Rail", "Rail"), gravel: text("RoadGravelTitle", "Gravel road"), shoulder: text("GravelShoulderTitle", "Gravel sidewalk") };
-    const tabTitle = titles[surface];
+    const wearTitle = translate("AdvancedGraphics.UI.Graphics.RoadWear", "Road wear") ?? "Road wear";
+    const showWear = wearTab && wearVisible;
+    const tabTitle = showWear ? wearTitle : titles[surface];
+    const openColorWindow = (kind: "surface" | "crossing" | WearColorKind) => {
+        const rect = mainPanelRef.current?.getBoundingClientRect();
+        setColorStart({ x: rect ? rect.right + 24 : position.x + 584, y: rect?.top ?? position.y });
+        setColorOpen(kind);
+    };
     const crossingModes = [text("RailCrossingThrough", "Road and sidewalk"), text("RailCrossingCover", "Cover"), text("Custom", "Custom texture")];
     const launcherTitle = text("OpenTextureEditor", "Enhanced Graphics and Textures – open texture editor");
     const prefix = prefixes[surface];
@@ -330,24 +344,32 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
             <div className={styles.textureTabs}>
                 <div className={styles.surfaceTabs}>
                     {surfaces.filter(key => values[key].show).map(key => <div key={key} className={styles.tabGroup}>
-                        <button className={[surface === key && styles.selectedTab, titles[key].length > 13 && styles.longLabel].filter(Boolean).join(" ")} onClick={() => { flushPending(); setDraft(values[key]); setSurface(key); }}>{titles[key]}</button>
+                        <button className={[!showWear && surface === key && styles.selectedTab, titles[key].length > 13 && styles.longLabel].filter(Boolean).join(" ")} onClick={() => { flushPending(); setWearTab(false); setDraft(values[key]); setSurface(key); }}>{titles[key]}</button>
                         <Tooltip tooltip={`${text("ColorFilter", "Color filter")} – ${titles[key]}`}>
                             <button className={styles.colorButton} aria-label={`${text("ChooseColor", "Choose color")} – ${titles[key]}`}
                                 onClick={() => {
-                                    flushPending(); setSurface(key); setDraft(values[key]);
-                                    const rect = mainPanelRef.current?.getBoundingClientRect();
-                                    setColorStart({ x: rect ? rect.right + 24 : position.x + 564, y: rect?.top ?? position.y });
-                                    setColorOpen("surface");
+                                    flushPending(); setWearTab(false); setSurface(key); setDraft(values[key]);
+                                    openColorWindow("surface");
                                 }}>
                                 <span className={styles.colorSwatch} style={{ backgroundColor: values[key].filterOpacity > 0 && values[key].filterColor !== 0xffffff ? colorHex(values[key].filterColor) : "transparent" }} />
                             </button>
                         </Tooltip>
                     </div>)}
+                    {wearVisible && <div className={styles.tabGroup}>
+                        <button className={showWear ? styles.selectedTab : ""} onClick={() => { flushPending(); setWearTab(true); }}>{wearTitle}</button>
+                        <Tooltip tooltip={`${translate("AdvancedGraphics.UI.Graphics.WearColorTitle", "Lane wear colour") ?? "Lane wear colour"}`}>
+                            <button className={styles.colorButton} aria-label={`${text("ChooseColor", "Choose color")} – ${wearTitle}`}
+                                onClick={() => { flushPending(); setWearTab(true); openColorWindow("wear"); }}>
+                                <span className={styles.colorSwatch} style={{ backgroundColor: wear.WearEnabled !== 0 && wear.WearColor !== 0xffffff ? colorHex(wear.WearColor) : "transparent" }} />
+                            </button>
+                        </Tooltip>
+                    </div>}
                 </div>
             </div>
-            <Scrollable key={surface} className={styles.textureScroll} vertical horizontal={false} trackVisibility="scrollable">
+            <Scrollable key={showWear ? "wear" : surface} className={styles.textureScroll} vertical horizontal={false} trackVisibility="scrollable">
                 <div className={styles.textureContent}>
-                {surface !== "curb" && <>
+                {showWear && <WearTab onOpenColor={kind => openColorWindow(kind)} />}
+                {!showWear && surface !== "curb" && <>
                 <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.enabled}
                     title={text(`${prefix}TipEnabled`, "Enable surface adjustments")}
                     onClick={() => {
@@ -400,7 +422,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 <Tooltip tooltip={text(`${prefix}TipReset`, "Restore surface defaults.")}><button className={styles.reset}
                     onClick={() => { flushPending(); edits.current[surface] = {}; trigger(group, triggers[surface], "reset"); }}>{text("Reset", "Reset")}</button></Tooltip>
                 </>}
-                {surface === "curb" && <>
+                {!showWear && surface === "curb" && <>
                     <RoadSlider control={{ key: "curbMode", label: "Curb", min: 0, max: 2, step: 1 }}
                         label={text("Curb", "Curb")} description={text("CurbModes", "Original / Concrete / Custom")}
                         value={draft.curbMode} displayValue={[text("Original", "Original"), text("ConcreteCurb", "Concrete curb"), text("Custom", "Custom texture")][draft.curbMode]}
@@ -431,7 +453,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                         </div>
                     </>}
                 </>}
-                {surface === "rail" && <>
+                {!showWear && surface === "rail" && <>
                     <div className={styles.separator} />
                     <RoadSlider control={{ key: "crossingMode", label: "RailCrossing", min: 0, max: 2, step: 1 }}
                         label={text("RailCrossing", "Level crossing")} value={draft.crossingMode}
@@ -458,9 +480,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                     <div className={styles.textureActions}>
                         <button type="button" className={styles.reset} disabled={draft.crossingMode === 0} onClick={() => {
                             flushPending();
-                            const rect = mainPanelRef.current?.getBoundingClientRect();
-                            setColorStart({ x: rect ? rect.right + 24 : position.x + 564, y: rect?.top ?? position.y });
-                            setColorOpen("crossing");
+                            openColorWindow("crossing");
                         }}>{text("ColorFilter", "Color filter")}</button>
                         <button type="button" className={styles.reset} onClick={() => {
                             flushPending();
@@ -478,7 +498,23 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
             onSavePosition={next => trigger(group, "setTextureGeneralWindowPosition", `${next.x.toFixed(1)}:${next.y.toFixed(1)}`)}
             onClose={() => setGeneralOpen(false)}
             onApply={next => { flushPending(); trigger(group, "setRoadSetting", `mipBias:${next}`); }} />}
-        {open && colorOpen && values[surface].show && (colorOpen === "surface" || (colorOpen === "crossing" && surface === "rail" && draft.crossingMode !== 0)) &&
+        {open && colorOpen !== null && colorOpen !== "surface" && colorOpen !== "crossing" && wearVisible && (() => {
+            const kind = colorOpen;
+            const key: WearKey = kind === "wear" ? "WearColor" : damageColorKeys[kind];
+            const groupTitle = { wear: "", crack: text("Graphics.WearCrackGroup", "Cracks"), pothole: text("Graphics.WearPotholeGroup", "Potholes"), patch: text("Graphics.WearPatchGroup", "Patches") }[kind];
+            return <ColorFilterWindow surface="road" mode={kind === "wear" ? 0 : 1} showOpacity={false}
+            noneValue={0xffffff}
+            presets={[0x191918, 0x30302e, 0x454542, 0x5d5c58, 0x797872, 0x96948c, 0x483e34, 0x615242, 0x786754, 0x93816b, 0xac9b84, 0xc4b7a3]}
+            title={kind === "wear" ? wearTitle : groupTitle}
+            hint={kind === "wear" ? text("Graphics.TipWearColor", "Colour of the lane wear.") : text("Graphics.TipWearDamageColor", "Colour of this damage; shading and relief stay.")}
+            color={wear[key]} opacity={100} text={text}
+            panelClass={panelClass} savedPosition={colorWindowPosition} initialPosition={colorStart}
+            onSavePosition={position => trigger(group, "setColorWindowPosition", `${position.x.toFixed(1)}:${position.y.toFixed(1)}`)}
+            onClose={() => setColorOpen(null)}
+            onApply={color => setWearSetting(key, color)}
+            onReset={() => setWearSetting("reset", key)} />;
+        })()}
+        {open && (colorOpen === "surface" || colorOpen === "crossing") && values[surface].show && (colorOpen === "surface" || (colorOpen === "crossing" && surface === "rail" && draft.crossingMode !== 0)) &&
             <ColorFilterWindow surface={surface} mode={colorOpen === "crossing" ? draft.crossingMode : values[surface].detail}
             title={colorOpen === "crossing" ? text("RailCrossing", "Level crossing") : titles[surface]}
             color={colorOpen === "crossing" ? railValue.crossingColor : values[surface].filterColor}
@@ -593,11 +629,13 @@ function colorHex(value: number) {
     return `#${(value & 0xffffff).toString(16).padStart(6, "0").toUpperCase()}`;
 }
 
-function ColorFilterWindow({ surface, mode, title, color, opacity, text, panelClass, savedPosition, initialPosition, onSavePosition, onClose, onApply }: {
+function ColorFilterWindow({ surface, mode, title, color, opacity, text, panelClass, savedPosition, initialPosition, onSavePosition, onClose, onApply,
+    showOpacity = true, noneValue, presets: customPresets, hint, onReset }: {
     surface: Surface; mode: number; title: string; color: number; opacity: number; text: (key: string, fallback: string) => string; panelClass: string;
     savedPosition: { x?: number; y?: number }; initialPosition: { x: number; y: number };
     onSavePosition: (position: { x: number; y: number }) => void;
     onClose: () => void; onApply: (color: number, opacity: number) => void;
+    showOpacity?: boolean; noneValue?: number; presets?: number[]; hint?: string; onReset?: () => void;
 }) {
     const [draft, setDraft] = React.useState(color);
     const [draftOpacity, setDraftOpacity] = React.useState(opacity);
@@ -651,8 +689,9 @@ function ColorFilterWindow({ surface, mode, title, color, opacity, text, panelCl
         const next = parsedHex();
         if (next !== draft) choose(next); else setHex(colorHex(draft));
     };
-    const presets = [0xffffff, 0xd6d3cc, 0xb5b1a8, 0x8c8982, 0x66645f, 0x45443f,
+    const presets = customPresets ?? [0xffffff, 0xd6d3cc, 0xb5b1a8, 0x8c8982, 0x66645f, 0x45443f,
         0xd9c9aa, 0xb8a17d, 0x967b59, 0x795f48, 0x8b7566, 0x72745a];
+    const isNone = showOpacity ? draftOpacity === 0 || draft === 0xffffff : draft === noneValue;
     return <div ref={panelRef} className={`${panelClass} ${styles.panel} ${styles.colorWindow}`} role="dialog" aria-label={`${text("ColorFilter", "Color filter")} – ${title}`}
         style={{ left: `${position.x}px`, top: `${position.y}px` }}>
         <div className={styles.header} onMouseDown={event => {
@@ -664,8 +703,8 @@ function ColorFilterWindow({ surface, mode, title, color, opacity, text, panelCl
         </div>
         <div className={styles.body}>
             <div className={styles.colorPreview}><span style={{ backgroundColor: colorHex(draft) }} />
-                <strong>{(draftOpacity === 0 || draft === 0xffffff) ? text("NoColorFilter", "No color filter") : colorHex(draft)}</strong></div>
-            <p className={styles.textureHint}>{text("ColorFilterTip", "Transparency 100% disables the color filter.")}</p>
+                <strong>{isNone ? text("NoColorFilter", "No color filter") : colorHex(draft)}</strong></div>
+            <p className={styles.textureHint}>{hint ?? text("ColorFilterTip", "Transparency 100% disables the color filter.")}</p>
             <div className={styles.colorPresets} aria-label={text("ColorPresets", "Presets")}>
                 {presets.map(value => <button key={value} style={{ backgroundColor: colorHex(value) }}
                     aria-label={`${text("ChooseColor", "Choose color")} ${colorHex(value)}`} aria-pressed={draft === value}
@@ -678,16 +717,19 @@ function ColorFilterWindow({ surface, mode, title, color, opacity, text, panelCl
                     value={(draft >> bits) & 255} onCommit={() => {}}
                     onChange={value => choose((draft & ~(255 << bits)) | (value << bits))} />;
             })}
-            <RoadSlider control={{ key: "detail", label: "FilterTransparency", min: 0, max: 100, step: 1 }}
+            {showOpacity && <RoadSlider control={{ key: "detail", label: "FilterTransparency", min: 0, max: 100, step: 1 }}
                 label={text("FilterTransparency", "Transparency")} description={text("FilterTransparencyTip", "0% = full filter; 100% = no filter.")}
-                value={100 - draftOpacity} onChange={value => setDraftOpacity(100 - value)} onCommit={() => {}} />
+                value={100 - draftOpacity} onChange={value => setDraftOpacity(100 - value)} onCommit={() => {}} />}
             <div className={styles.row}><label className={styles.rowLabel} htmlFor="egt-filter-hex">{text("ColorHex", "Hex value")}</label>
                 <input id="egt-filter-hex" className={styles.numberInput} type="text" value={hex} maxLength={7}
                     onChange={event => setHex(event.target.value)} onBlur={commitHex}
                     onKeyDown={event => { event.stopPropagation(); if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
             <div className={styles.colorActions}>
                 <button className={styles.reset} onClick={() => { const next = parsedHex(); setDraft(next); setHex(colorHex(next)); onApply(next, draftOpacity); }}>{text("ApplyColor", "Apply")}</button>
-                <button className={styles.reset} onClick={() => { setDraft(0xffffff); setHex("#FFFFFF"); setDraftOpacity(0); onApply(0xffffff, 0); }}>{text("ResetColor", "Reset color")}</button>
+                <button className={styles.reset} onClick={() => {
+                    if (onReset) { onReset(); return; }
+                    setDraft(0xffffff); setHex("#FFFFFF"); setDraftOpacity(0); onApply(0xffffff, 0);
+                }}>{text("ResetColor", "Reset color")}</button>
             </div>
         </div>
     </div>;
