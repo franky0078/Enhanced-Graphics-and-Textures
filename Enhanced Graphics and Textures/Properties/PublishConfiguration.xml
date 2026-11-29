@@ -175,9 +175,9 @@
 	<ChangeLog>
 		Latest changes:
 
-		- added "Road wear" tab in the texture editor with lane wear colour, opacity, depth, smoothness and wear statistics of the city
-		- added road damage: cracks, potholes and asphalt patches that follow the wear of each lane
-		separate settings for cracks, potholes and patches (amount, size, start wear, opacity, depth, gloss, rotation, offset, randomness, colour filter)
+		- performance fixes and optimizations
+		- garbage collection improvements
+		- ui improvements
 	</ChangeLog>
 
 	<!--Optional discussion link.-->

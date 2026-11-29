@@ -26,6 +26,8 @@ namespace Advanced_Graphics
         private float m_ObservedDetail;
         private int m_ObservedCache, m_ObservedTessellation, m_ObservedPatch, m_ObservedShadowResolution;
         private HDAdditionalCameraData m_TaaCamera;
+        private Camera m_MainCamera;
+        private HDAdditionalCameraData m_MainCameraData;
         private float m_BaseTaaSharpen, m_LastTaaSharpen;
         private float m_BaseTaaAntiFlicker;
         private float m_LastTaaAntiFlicker;
@@ -145,7 +147,6 @@ namespace Advanced_Graphics
                 }
             }
 
-            // Terrain: 0 keeps the game's value; only a value set in the mod is applied (and restored when set back to 0).
             var terrain = graphics.GetQualitySetting<TerrainQualitySettings>();
             if (terrain != null)
             {
@@ -267,15 +268,6 @@ namespace Advanced_Graphics
             }
         }
 
-        private static int GetDefaultShadowResolution(ShadowsQualitySettings shadows)
-        {
-            var defaults = DefaultSettingsProvider.CreateShadowDefaults(shadows.GetLevel());
-            // A custom/off preset has no positive resolution default.
-            if (defaults == null || defaults.directionalShadowResolution <= 0)
-                defaults = DefaultSettingsProvider.CreateShadowDefaults(QualitySetting.Level.High);
-            return defaults.directionalShadowResolution;
-        }
-
         private void ObserveGameValues()
         {
             var graphics = SharedSettings.instance?.graphics;
@@ -298,8 +290,14 @@ namespace Advanced_Graphics
         public void ApplyCamera(Setting options)
         {
             if (options == null) return;
+            // Runs every frame: the camera component is looked up again only when the main camera changes.
             var camera = Camera.main;
-            var data = camera != null ? camera.GetComponent<HDAdditionalCameraData>() : null;
+            if (camera != m_MainCamera || m_MainCameraData == null)
+            {
+                m_MainCamera = camera;
+                m_MainCameraData = camera != null ? camera.GetComponent<HDAdditionalCameraData>() : null;
+            }
+            var data = m_MainCameraData;
             if (data != m_TaaCamera)
             {
                 RestoreTaa();
@@ -401,6 +399,8 @@ namespace Advanced_Graphics
             m_Effects.Restore();
             RestoreTaa();
             m_TaaCamera = null;
+            m_MainCamera = null;
+            m_MainCameraData = null;
             if (!m_Captured) return;
             var graphics = SharedSettings.instance?.graphics;
             var lod = graphics?.GetQualitySetting<LevelOfDetailQualitySettings>();

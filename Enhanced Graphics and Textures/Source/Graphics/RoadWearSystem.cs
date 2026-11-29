@@ -35,7 +35,6 @@ namespace Advanced_Graphics
         private readonly Dictionary<Texture, Texture2D> colors = new Dictionary<Texture, Texture2D>();
         private readonly MaterialScanGate gate = new MaterialScanGate();
         private readonly Dictionary<(Texture, Texture), Texture2D> normals = new Dictionary<(Texture, Texture), Texture2D>();
-        // Original wear textures read back once; later rebuilds need no GPU readback.
         private readonly Dictionary<(Texture, bool), Source> sources = new Dictionary<(Texture, bool), Source>();
         internal int MatchCount => active ? materials.Count : -1;
         private int tint = -1, opacity = 100, gloss = -1, depth = 100;
@@ -66,9 +65,7 @@ namespace Advanced_Graphics
                 if (active) Restore();
                 return;
             }
-            int signature = 17;
-            foreach (int value in new[] { selected, nextOpacity, nextGloss, nextDepth, nextLayoutTest ? 1 : 0 })
-                signature = unchecked(signature * 31 + value);
+            int signature = unchecked(((((17 * 31 + selected) * 31 + nextOpacity) * 31 + nextGloss) * 31 + nextDepth) * 31 + (nextLayoutTest ? 1 : 0));
             if (signature != pendingSignature)
             {
                 pendingSignature = signature;

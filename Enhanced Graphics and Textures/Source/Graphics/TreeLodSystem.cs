@@ -20,6 +20,8 @@ namespace Advanced_Graphics
         private EntityQuery m_Trees;
         private BatchManagerSystem m_BatchManager;
         private readonly Dictionary<long, OriginalBatch> m_Original = new Dictionary<long, OriginalBatch>();
+        private readonly HashSet<Entity> m_TreeMeshes = new HashSet<Entity>();
+        private readonly HashSet<int> m_TreeGroups = new HashSet<int>();
         private int m_Percent = 100;
         private int m_LastTreeCount = -1;
         private int m_LastGroupCount = -1;
@@ -49,8 +51,14 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            if (m_Percent == 100 && m_Original.Count == 0)
+            {
+                m_Dirty = false;
+                return;
+            }
             if (!m_Dirty && ++m_Frame % 60 != 0) return;
             ApplyChanges();
+            if (m_Percent == 100 && !m_Dirty) m_Original.Clear();
         }
 
         private void ApplyChanges()
@@ -69,8 +77,10 @@ namespace Advanced_Graphics
             m_LastTreeCount = treeCount;
             m_LastGroupCount = groupCount;
 
-            var treeMeshes = new HashSet<Entity>();
-            var treeGroups = new HashSet<int>();
+            var treeMeshes = m_TreeMeshes;
+            var treeGroups = m_TreeGroups;
+            treeMeshes.Clear();
+            treeGroups.Clear();
             var trees = m_Trees.ToEntityArray(Allocator.Temp);
             try
             {

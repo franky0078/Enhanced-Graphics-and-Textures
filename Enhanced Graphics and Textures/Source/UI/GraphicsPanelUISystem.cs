@@ -11,9 +11,10 @@ namespace Advanced_Graphics
     public partial class GraphicsPanelUISystem : UISystemBase
     {
         private const string Group = "Advanced_Graphics";
+        private const float StateInterval = 0.1f;
         private string m_State = "{}";
         private bool m_SavePending;
-        private float m_SaveAt;
+        private float m_SaveAt, m_StateAt;
 
         public override GameMode gameMode => GameMode.GameOrEditor;
 
@@ -29,7 +30,12 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
-            m_State = BuildState(Mod.ActiveSetting);
+            float now = UnityEngine.Time.unscaledTime;
+            if (now >= m_StateAt)
+            {
+                m_StateAt = now + StateInterval;
+                m_State = BuildState(Mod.ActiveSetting);
+            }
             base.OnUpdate();
             if (m_SavePending && UnityEngine.Time.unscaledTime >= m_SaveAt) SavePending();
         }
@@ -353,6 +359,9 @@ namespace Advanced_Graphics
             Add(json, "ShadowResolutionCap", effects?.ShadowResolutionCap ?? -1);
             return json.Append('}').ToString();
         }
+
+        private static void Add(StringBuilder json, string key, int value) =>
+            json.Append(",\"").Append(key).Append("\":").Append(value.ToString(CultureInfo.InvariantCulture));
 
         private static void Add(StringBuilder json, string key, float value)
         {

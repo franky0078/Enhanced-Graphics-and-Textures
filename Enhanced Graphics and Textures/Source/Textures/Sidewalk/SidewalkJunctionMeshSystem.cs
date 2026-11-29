@@ -475,7 +475,7 @@ namespace Advanced_Graphics
             if (now - m_TimingSince < 10f) return;
             double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             int frames = Math.Max(1, m_Frames), scans = Math.Max(1, m_Scans);
-            Mod.LogLater("Junction sidewalk timing (10 s): " + m_Scans + " scans (" + m_FullScans + " full) avg " + (m_ScanTicks * ms / scans).ToString("0.0") +
+            if (Mod.DebugTimingLog) Mod.LogLater("Junction sidewalk timing (10 s): " + m_Scans + " scans (" + m_FullScans + " full) avg " + (m_ScanTicks * ms / scans).ToString("0.0") +
                 " ms max " + (m_ScanMaxTicks * ms).ToString("0.0") + " ms; swap per frame avg " + (m_AttachTicks * ms / frames).ToString("0.00") +
                 " ms max " + (m_AttachMaxTicks * ms).ToString("0.0") + " ms; restore per frame avg " + (m_RestoreTicks * ms / frames).ToString("0.00") +
                 " ms max " + (m_RestoreMaxTicks * ms).ToString("0.0") + " ms (job wait avg " + (m_RestoreWaitTicks * ms / frames).ToString("0.00") +

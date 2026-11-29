@@ -131,7 +131,7 @@ namespace Advanced_Graphics
             if (now - s_StatsSince < SafetyInterval) return;
             double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             int computations = Math.Max(1, s_Computations);
-            Mod.LogLater("Material scan gate (" + SafetyInterval.ToString("0") + " s): " + s_Checks + " checks, " + s_Passes + " passes run, " +
+            if (Mod.DebugTimingLog) Mod.LogLater("Material scan gate (" + SafetyInterval.ToString("0") + " s): " + s_Checks + " checks, " + s_Passes + " passes run, " +
                 s_Skipped + " skipped; batch signature " + s_Computations + "x avg " + (s_ComputeTicks * ms / computations).ToString("0.00") +
                 " ms max " + (s_ComputeMaxTicks * ms).ToString("0.00") + " ms.");
             s_Checks = s_Skipped = s_Passes = s_Computations = 0;

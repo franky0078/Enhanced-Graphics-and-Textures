@@ -11,14 +11,13 @@ using UnityEngine;
 
 namespace Advanced_Graphics
 {
-    // In-game window with every debug tool, so testing needs no trip to the main menu.
-    // Shown only while "Show debug window" is on in the options; with it off all tools are inactive.
+
     public partial class DebugPanelUISystem : UISystemBase
     {
         private const string Group = "Advanced_Graphics";
         private string m_State = "{}";
-        private bool m_SavePending;
-        private float m_SaveAt;
+        private bool m_SavePending, m_StateDirty = true;
+        private float m_SaveAt, m_StateAt;
 
         public override GameMode gameMode => GameMode.GameOrEditor;
 
@@ -29,13 +28,19 @@ namespace Advanced_Graphics
         {
             base.OnCreate();
             AddUpdateBinding(new GetterValueBinding<string>(Group, "debugState", () => m_State));
-            AddBinding(new TriggerBinding<string>(Group, "debugAction", Action));
+            AddBinding(new TriggerBinding<string>(Group, "debugAction", request => { Action(request); m_StateDirty = true; }));
             AddBinding(new TriggerBinding<string>(Group, "setDebugWindowPosition", ChangePosition));
         }
 
         protected override void OnUpdate()
         {
-            m_State = BuildState(Mod.ActiveSetting);
+            float now = UnityEngine.Time.unscaledTime;
+            if (m_StateDirty || now >= m_StateAt)
+            {
+                m_StateDirty = false;
+                m_StateAt = now + 0.25f;
+                m_State = BuildState(Mod.ActiveSetting);
+            }
             Mod.FlushDeferredLog();
             base.OnUpdate();
             if (m_SavePending && UnityEngine.Time.unscaledTime >= m_SaveAt)

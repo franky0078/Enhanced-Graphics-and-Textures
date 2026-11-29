@@ -21,6 +21,7 @@ namespace Advanced_Graphics
         private struct Spot
         {
             internal Matrix4x4 Matrix;
+            internal Bounds Bounds;
             internal float3 Position;
             internal float Chance;
             internal byte Variant;
@@ -51,16 +52,23 @@ namespace Advanced_Graphics
         private const float Radius = 260f, RebuildInterval = 0.25f, FadeRange = 0.08f, BoxHeight = 1.2f;
         private static readonly float[] PerMetre = { 0.1f, 0.035f, 0.03f };
         private const int Levels = 4, MaxDecals = 4000, LayerMask = 7, DrawOrder = 15;
+        // Lanes near the camera are collected from the whole city only every 2 s, on new or removed lanes, or after 80 m of camera movement.
+        private const float NearMargin = 80f, NearRefresh = 2f;
 
         private PrefabSystem prefabSystem;
         private ToolSystem toolSystem;
         private EntityQuery lanes;
         private readonly Dictionary<Entity, LaneSpots> spots = new Dictionary<Entity, LaneSpots>();
         private readonly Dictionary<Entity, (bool Damage, float Width)> laneTypes = new Dictionary<Entity, (bool, float)>();
-        private readonly List<Matrix4x4>[] batches = Enumerable.Range(0, Variants * Levels).Select(_ => new List<Matrix4x4>()).ToArray();
+        private readonly List<(Matrix4x4 Matrix, Bounds Bounds)>[] batches = Enumerable.Range(0, Variants * Levels).Select(_ => new List<(Matrix4x4, Bounds)>()).ToArray();
         private readonly MaterialPropertyBlock[] blocks = Enumerable.Range(0, Kinds * Levels).Select(_ => new MaterialPropertyBlock()).ToArray();
         private readonly List<UnityEngine.Object> owned = new List<UnityEngine.Object>();
-        private readonly List<(float Distance, int Batch, Matrix4x4 Matrix)> candidates = new List<(float, int, Matrix4x4)>();
+        private readonly List<(float Distance, int Batch, int Lane, int Spot)> candidates = new List<(float, int, int, int)>();
+        private readonly List<Spot[]> candidateSpots = new List<Spot[]>();
+        private readonly List<(Entity Lane, float Width)> near = new List<(Entity, float)>();
+        private float3 nearCenter;
+        private float nearUntil;
+        private int nearLaneCount = -1;
         private Material[] materials;
         private Mesh box;
         private Task<Painted[]> painting;
@@ -281,46 +289,81 @@ namespace Advanced_Graphics
         {
             foreach (var batch in batches) batch.Clear();
             candidates.Clear();
+            candidateSpots.Clear();
             float from = 1f;
             foreach (var kind in kinds)
                 if (kind.Amount > 0 && kind.Opacity > 0) from = Mathf.Min(from, kind.Start / 100f);
             float3 eye = camera;
+            float now = UnityEngine.Time.unscaledTime;
+            int laneCount = lanes.CalculateEntityCount();
+            if (now >= nearUntil || laneCount != nearLaneCount || math.distancesq(eye, nearCenter) > NearMargin * NearMargin)
+                CollectNearLanes(eye, laneCount, now);
+            foreach (var (lane, width) in near)
+            {
+                if (!EntityManager.Exists(lane) || EntityManager.HasComponent<Deleted>(lane) || !EntityManager.HasComponent<LaneCondition>(lane)) continue;
+                float wear = math.saturate(EntityManager.GetComponentData<LaneCondition>(lane).m_Wear / 10f);
+                if (wear <= 0f || wear < from) continue;
+                var curve = EntityManager.GetComponentData<Game.Net.Curve>(lane);
+                float reach = Radius + curve.m_Length * 0.5f;
+                if (math.distancesq(MathUtils.Position(curve.m_Bezier, 0.5f), eye) > reach * reach) continue;
+                var laneSpots = GetSpots(lane, curve, width);
+                int listIndex = -1;
+                for (int index = 0; index < laneSpots.Length; index++)
+                {
+                    var spot = laneSpots[index];
+                    var kind = kinds[KindOf(spot.Variant)];
+                    if (kind.Opacity <= 0) continue;
+                    float start = kind.Start / 100f;
+                    float threshold = start + spot.Chance * (1f - start) * 0.999f;
+                    if (wear < threshold) continue;
+                    float distance = math.distancesq(spot.Position, eye);
+                    if (distance > Radius * Radius) continue;
+                    int level = Mathf.Clamp(Mathf.CeilToInt(math.saturate((wear - threshold) / FadeRange) * Levels) - 1, 0, Levels - 1);
+                    if (listIndex < 0)
+                    {
+                        listIndex = candidateSpots.Count;
+                        candidateSpots.Add(laneSpots);
+                    }
+                    candidates.Add((distance, spot.Variant * Levels + level, listIndex, index));
+                }
+            }
+            if (candidates.Count > MaxDecals) candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            for (int i = 0; i < candidates.Count && i < MaxDecals; i++)
+            {
+                var c = candidates[i];
+                var spot = candidateSpots[c.Lane][c.Spot];
+                batches[c.Batch].Add((spot.Matrix, spot.Bounds));
+            }
+            candidateSpots.Clear();
+            if (spots.Count > 40000) spots.Clear();
+            if (Mod.DebugBackendEnabled && now >= nextLog)
+            {
+                nextLog = now + 10f;
+                Mod.LogLater("Road damage decals: " + Math.Min(candidates.Count, MaxDecals) + " drawn of " + candidates.Count +
+                    ", lanes near " + near.Count + " of " + nearLaneCount + ", lanes cached " + spots.Count + ", lane types " +
+                    laneTypes.Count(t => !t.Value.Damage) + " without damage of " + laneTypes.Count);
+            }
+        }
+
+        // Coarse pass over all lanes: distance with margin and lane type only; wear is read per rebuild.
+        private void CollectNearLanes(float3 eye, int laneCount, float now)
+        {
+            near.Clear();
+            nearCenter = eye;
+            nearUntil = now + NearRefresh;
+            nearLaneCount = laneCount;
             using (var entities = lanes.ToEntityArray(Allocator.Temp))
             using (var curves = lanes.ToComponentDataArray<Game.Net.Curve>(Allocator.Temp))
-            using (var conditions = lanes.ToComponentDataArray<LaneCondition>(Allocator.Temp))
             using (var prefabs = lanes.ToComponentDataArray<PrefabRef>(Allocator.Temp))
             {
                 for (int i = 0; i < entities.Length; i++)
                 {
-                    float wear = math.saturate(conditions[i].m_Wear / 10f);
-                    if (wear <= 0f || wear < from) continue;
                     var curve = curves[i];
-                    float reach = Radius + curve.m_Length * 0.5f;
+                    float reach = Radius + NearMargin + curve.m_Length * 0.5f;
                     if (math.distancesq(MathUtils.Position(curve.m_Bezier, 0.5f), eye) > reach * reach) continue;
                     var type = LaneType(prefabs[i].m_Prefab);
-                    if (!type.Damage) continue;
-                    foreach (var spot in GetSpots(entities[i], curve, type.Width))
-                    {
-                        var kind = kinds[KindOf(spot.Variant)];
-                        if (kind.Opacity <= 0) continue;
-                        float start = kind.Start / 100f;
-                        float threshold = start + spot.Chance * (1f - start) * 0.999f;
-                        if (wear < threshold) continue;
-                        float distance = math.distancesq(spot.Position, eye);
-                        if (distance > Radius * Radius) continue;
-                        int level = Mathf.Clamp(Mathf.CeilToInt(math.saturate((wear - threshold) / FadeRange) * Levels) - 1, 0, Levels - 1);
-                        candidates.Add((distance, spot.Variant * Levels + level, spot.Matrix));
-                    }
+                    if (type.Damage) near.Add((entities[i], type.Width));
                 }
-            }
-            if (candidates.Count > MaxDecals) candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-            for (int i = 0; i < candidates.Count && i < MaxDecals; i++) batches[candidates[i].Batch].Add(candidates[i].Matrix);
-            if (spots.Count > 40000) spots.Clear();
-            if (Mod.DebugBackendEnabled && UnityEngine.Time.unscaledTime >= nextLog)
-            {
-                nextLog = UnityEngine.Time.unscaledTime + 10f;
-                Mod.LogLater("Road damage decals: " + Math.Min(candidates.Count, MaxDecals) + " drawn of " + candidates.Count +
-                    ", lanes cached " + spots.Count + ", lane types " + laneTypes.Count(t => !t.Value.Damage) + " without damage of " + laneTypes.Count);
             }
         }
 
@@ -410,9 +453,11 @@ namespace Advanced_Graphics
                     if (avoid != null && avoid.Exists(other => math.distancesq(other.Position, position) < math.square((other.Radius + footprint) * 1.05f))) break;
                     taken.Add((position, footprint));
                     var rotation = math.mul(quaternion.LookRotationSafe(forward, new float3(0f, 1f, 0f)), quaternion.RotateY(angle));
+                    var matrix = Matrix4x4.TRS(position, rotation, new Vector3(size, BoxHeight, size));
                     list.Add(new Spot
                     {
-                        Matrix = Matrix4x4.TRS(position, rotation, new Vector3(size, BoxHeight, size)),
+                        Matrix = matrix,
+                        Bounds = new Bounds(position, matrix.lossyScale * 1.5f),
                         Position = position,
                         Chance = chance,
                         Variant = variant
@@ -437,10 +482,11 @@ namespace Advanced_Graphics
                     receiveShadows = false,
                     matProps = blocks[KindOf(b / Levels) * Levels + b % Levels]
                 };
-                foreach (var matrix in list)
+                for (int i = 0; i < list.Count; i++)
                 {
-                    rp.worldBounds = new Bounds(matrix.GetColumn(3), matrix.lossyScale * 1.5f);
-                    Graphics.RenderMesh(rp, box, 0, matrix);
+                    var item = list[i];
+                    rp.worldBounds = item.Bounds;
+                    Graphics.RenderMesh(rp, box, 0, item.Matrix);
                 }
             }
         }
@@ -461,6 +507,10 @@ namespace Advanced_Graphics
             spots.Clear();
             laneTypes.Clear();
             candidates.Clear();
+            candidateSpots.Clear();
+            near.Clear();
+            nearUntil = 0f;
+            nearLaneCount = -1;
             foreach (var batch in batches) batch.Clear();
             foreach (var o in owned)
                 if (o != null) UnityEngine.Object.Destroy(o);

@@ -1,6 +1,6 @@
-using System.Linq;
 using System;
 using System.Globalization;
+using System.Text;
 using Colossal.IO.AssetDatabase;
 using Colossal.UI.Binding;
 using Game;
@@ -20,8 +20,12 @@ namespace Advanced_Graphics
         private string m_GravelState = "{}", m_ShoulderState = "{}";
         private string m_GrassState = "{}";
         private string m_FootpathState = "{}";
-        private bool m_SavePending;
-        private float m_SaveAt;
+        private string m_NormalMapFlags = "", m_ColorWindowState = "{}", m_TextureGeneralWindowState = "{}";
+        private bool m_SavePending, m_StateDirty = true;
+        private float m_SaveAt, m_StateAt;
+        // All editor states are rebuilt at most every 0.1 s (immediately after an edit) instead of every frame.
+        private const float StateInterval = 0.1f;
+        private static readonly string[] NormalMapKeys = { "road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb" };
 
         public override GameMode gameMode => GameMode.GameOrEditor;
 
@@ -103,58 +107,56 @@ namespace Advanced_Graphics
         protected override void OnCreate()
         {
             base.OnCreate();
-            AddBinding(new TriggerBinding<string>(Group, "reloadSurfaceTexture", surface => TextureFileAction(surface, false)));
-            AddBinding(new TriggerBinding<string>(Group, "openSurfaceTextureFolder", surface => TextureFileAction(surface, true)));
-            AddUpdateBinding(new GetterValueBinding<string>(Group, "normalMapFlags", () =>
-                string.Join(",", new[] { "road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb" }
-                    .Select(key => Mod.ActiveSetting?.GetCustomNormalEnabled(key) == true ? "1" : "0"))));
-            AddBinding(new TriggerBinding<string>(Group, "setNormalMapEnabled", ChangeNormalMapEnabled));
-            AddBinding(new TriggerBinding<string>(Group, "applyEndcap", ApplyEndcap));
-            AddBinding(new TriggerBinding<string>(Group, "reloadAllCustomTextures", _ => Mod.ActiveSetting?.ReloadAllCustomTexturesNow()));
-            AddBinding(new TriggerBinding<string>(Group, "setSurfaceFilterColor", ChangeFilterColor));
-            AddUpdateBinding(new GetterValueBinding<string>(Group, "colorWindowPosition", () =>
-                "{\"x\":" + (Mod.ActiveSetting?.ColorWindowX ?? -1f).ToString("R", CultureInfo.InvariantCulture) +
-                ",\"y\":" + (Mod.ActiveSetting?.ColorWindowY ?? -1f).ToString("R", CultureInfo.InvariantCulture) + "}"));
-            AddBinding(new TriggerBinding<string>(Group, "setColorWindowPosition", ChangeColorWindowPosition));
-            AddUpdateBinding(new GetterValueBinding<string>(Group, "textureGeneralWindowPosition", () =>
-                "{\"x\":" + (Mod.ActiveSetting?.TextureGeneralWindowX ?? -1f).ToString("R", CultureInfo.InvariantCulture) +
-                ",\"y\":" + (Mod.ActiveSetting?.TextureGeneralWindowY ?? -1f).ToString("R", CultureInfo.InvariantCulture) + "}"));
-            AddBinding(new TriggerBinding<string>(Group, "setTextureGeneralWindowPosition", ChangeTextureGeneralWindowPosition));
+            AddTrigger("reloadSurfaceTexture", surface => TextureFileAction(surface, false));
+            AddTrigger("openSurfaceTextureFolder", surface => TextureFileAction(surface, true));
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "normalMapFlags", () => m_NormalMapFlags));
+            AddTrigger("setNormalMapEnabled", ChangeNormalMapEnabled);
+            AddTrigger("applyEndcap", ApplyEndcap);
+            AddTrigger("reloadAllCustomTextures", _ => Mod.ActiveSetting?.ReloadAllCustomTexturesNow());
+            AddTrigger("setSurfaceFilterColor", ChangeFilterColor);
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "colorWindowPosition", () => m_ColorWindowState));
+            AddTrigger("setColorWindowPosition", ChangeColorWindowPosition);
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "textureGeneralWindowPosition", () => m_TextureGeneralWindowState));
+            AddTrigger("setTextureGeneralWindowPosition", ChangeTextureGeneralWindowPosition);
             AddUpdateBinding(new GetterValueBinding<bool>(Group, "debugEnabled", () => Mod.DebugBackendEnabled));
-            AddBinding(new TriggerBinding<string>(Group, "reloadGravelShoulderTexture", _ => Mod.GravelShoulderSurface?.ReloadCustomTexture()));
+            AddTrigger("reloadGravelShoulderTexture", _ => Mod.GravelShoulderSurface?.ReloadCustomTexture());
             AddUpdateBinding(new GetterValueBinding<string>(Group, "roadSettings", () => m_State));
-            AddBinding(new TriggerBinding<string>(Group, "setRoadSetting", ChangeSetting));
+            AddTrigger("setRoadSetting", ChangeSetting);
             AddUpdateBinding(new GetterValueBinding<string>(Group, "sidewalkSettings", () => m_SidewalkState));
-            AddBinding(new TriggerBinding<string>(Group, "setSidewalkSetting", ChangeSidewalkSetting));
+            AddTrigger("setSidewalkSetting", ChangeSidewalkSetting);
             AddUpdateBinding(new GetterValueBinding<string>(Group, "alleySidewalkSettings", () => m_AlleySidewalkState));
-            AddBinding(new TriggerBinding<string>(Group, "setAlleySidewalkSetting", ChangeAlleySidewalkSetting));
+            AddTrigger("setAlleySidewalkSetting", ChangeAlleySidewalkSetting);
             AddUpdateBinding(new GetterValueBinding<string>(Group, "railSettings", () => m_RailState));
 
-            AddBinding(new TriggerBinding<string>(Group, "setRailSetting", ChangeRailSetting));
+            AddTrigger("setRailSetting", ChangeRailSetting);
             AddUpdateBinding(new GetterValueBinding<string>(Group, "gravelSettings", () => m_GravelState));
             AddUpdateBinding(new GetterValueBinding<string>(Group, "shoulderSettings", () => m_ShoulderState));
-            AddBinding(new TriggerBinding<string>(Group, "setGravelSetting", request => ChangeGravelSetting(request, false)));
-            AddBinding(new TriggerBinding<string>(Group, "setShoulderSetting", request => ChangeGravelSetting(request, true)));
+            AddTrigger("setGravelSetting", request => ChangeGravelSetting(request, false));
+            AddTrigger("setShoulderSetting", request => ChangeGravelSetting(request, true));
             AddUpdateBinding(new GetterValueBinding<string>(Group, "grassSettings", () => m_GrassState));
             AddUpdateBinding(new GetterValueBinding<string>(Group, "footpathSettings", () => m_FootpathState));
-            AddBinding(new TriggerBinding<string>(Group, "setGrassSetting", ChangeGrassSetting));
-            AddBinding(new TriggerBinding<string>(Group, "setFootpathSetting", ChangeFootpathSetting));
-            AddBinding(new TriggerBinding<string>(Group, "reloadGrassTexture", _ => Mod.Grass?.ReloadCustomTexture()));
-            AddBinding(new TriggerBinding<string>(Group, "reloadFootpathTexture", _ => Mod.Footpath?.ReloadCustomTexture()));
-            AddBinding(new TriggerBinding<string>(Group, "reloadGravelTexture", _ => Mod.RoadGravel?.ReloadCustomTexture()));
+            AddTrigger("setGrassSetting", ChangeGrassSetting);
+            AddTrigger("setFootpathSetting", ChangeFootpathSetting);
+            AddTrigger("reloadGrassTexture", _ => Mod.Grass?.ReloadCustomTexture());
+            AddTrigger("reloadFootpathTexture", _ => Mod.Footpath?.ReloadCustomTexture());
+            AddTrigger("reloadGravelTexture", _ => Mod.RoadGravel?.ReloadCustomTexture());
         }
+
+        // Every UI action marks the states for a rebuild in the next update.
+        private void AddTrigger(string name, Action<string> handler) =>
+            AddBinding(new TriggerBinding<string>(Group, name, request => { handler(request); m_StateDirty = true; }));
 
         protected override void OnUpdate()
         {
-            Mod.ActiveSetting?.ProcessPendingApply();
-            m_State = BuildState(Mod.ActiveSetting);
-            m_SidewalkState = BuildSidewalkState(Mod.ActiveSetting);
-            m_AlleySidewalkState = BuildAlleySidewalkState(Mod.ActiveSetting);
-            m_RailState = BuildRailState(Mod.ActiveSetting);
-            m_GrassState = BuildGrassState(Mod.ActiveSetting);
-            m_FootpathState = BuildFootpathState(Mod.ActiveSetting);
-            m_GravelState = BuildGravelState(Mod.ActiveSetting, false);
-            m_ShoulderState = BuildGravelState(Mod.ActiveSetting, true);
+            var s = Mod.ActiveSetting;
+            s?.ProcessPendingApply();
+            float now = UnityEngine.Time.unscaledTime;
+            if (m_StateDirty || now >= m_StateAt)
+            {
+                m_StateDirty = false;
+                m_StateAt = now + StateInterval;
+                RefreshStates(s);
+            }
             base.OnUpdate();
             if (m_SavePending && UnityEngine.Time.unscaledTime >= m_SaveAt)
             {
@@ -163,6 +165,30 @@ namespace Advanced_Graphics
                 catch (Exception ex) { Mod.log.Error(ex, "Road panel settings could not be saved."); }
             }
         }
+
+        private void RefreshStates(Setting s)
+        {
+            m_State = BuildState(s);
+            m_SidewalkState = BuildSidewalkState(s);
+            m_AlleySidewalkState = BuildAlleySidewalkState(s);
+            m_RailState = BuildRailState(s);
+            m_GrassState = BuildGrassState(s);
+            m_FootpathState = BuildFootpathState(s);
+            m_GravelState = BuildGravelState(s, false);
+            m_ShoulderState = BuildGravelState(s, true);
+            var flags = new StringBuilder(NormalMapKeys.Length * 2);
+            for (int i = 0; i < NormalMapKeys.Length; i++)
+            {
+                if (i > 0) flags.Append(',');
+                flags.Append(s?.GetCustomNormalEnabled(NormalMapKeys[i]) == true ? '1' : '0');
+            }
+            m_NormalMapFlags = flags.ToString();
+            m_ColorWindowState = WindowPosition(s?.ColorWindowX ?? -1f, s?.ColorWindowY ?? -1f);
+            m_TextureGeneralWindowState = WindowPosition(s?.TextureGeneralWindowX ?? -1f, s?.TextureGeneralWindowY ?? -1f);
+        }
+
+        private static string WindowPosition(float x, float y) =>
+            "{\"x\":" + x.ToString("R", CultureInfo.InvariantCulture) + ",\"y\":" + y.ToString("R", CultureInfo.InvariantCulture) + "}";
 
         protected override void OnDestroy()
         {

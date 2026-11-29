@@ -15,6 +15,8 @@ namespace Advanced_Graphics
         // Developer builds may opt in here; a saved checkbox cannot enable diagnostics by itself.
         internal const bool DebugMode = false;
         internal static bool DebugBackendEnabled => DebugMode && ActiveSetting?.ShowDebugWindow == true;
+        // Timing reports: only in developer builds and with log output on.
+        internal static bool DebugTimingLog => DebugMode && ModLog.Enabled;
         private static readonly System.Collections.Concurrent.ConcurrentQueue<string> s_DeferredLog =
             new System.Collections.Concurrent.ConcurrentQueue<string>();
         internal static void LogLater(string message)

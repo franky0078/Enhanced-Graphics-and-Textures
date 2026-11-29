@@ -58,7 +58,9 @@ namespace Advanced_Graphics
                     var holder = GameObject.Find("LightingPostProcessVolume");
                     m_GameLightingVolume = holder != null ? holder.GetComponent<Volume>() : null;
                 }
-                var profile = m_GameLightingVolume != null ? m_GameLightingVolume.profile : null;
+             
+                var profile = m_GameLightingVolume == null ? null :
+                    m_GameLightingVolume.HasInstantiatedProfile() ? m_GameLightingVolume.profile : m_GameLightingVolume.sharedProfile;
                 if (profile != null && profile.TryGet<PhysicallyBasedSky>(out var original))
                 {
                     m_Sky.exposure.Override(original.exposure.value +

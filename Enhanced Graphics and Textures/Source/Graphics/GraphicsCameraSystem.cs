@@ -26,13 +26,16 @@ namespace Advanced_Graphics
                 m_Announced = true;
                 Mod.LogLater("Graphics camera system running (lighting, camera and effects).");
             }
-            Mod.Graphics?.ApplyCamera(settings);
+            var graphics = Mod.Graphics;
+            if (graphics == null) return;
+            graphics.ApplyCamera(settings);
             if (m_CameraUpdate == null) m_CameraUpdate = World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>();
             var sun = m_PlanetarySystem.SunLight;
-            Mod.Graphics?.ApplyLighting(Mod.ActiveSetting, sun.isValid ? sun.additionalData : null);
-            Mod.Graphics?.ApplyEffects(Mod.ActiveSetting, sun.isValid ? sun.additionalData : null, m_CameraUpdate);
+            var sunData = sun.isValid ? sun.additionalData : null;
+            graphics.ApplyLighting(settings, sunData);
+            graphics.ApplyEffects(settings, sunData, m_CameraUpdate);
             if (++m_Frame % 60 == 0)
-                Mod.Graphics?.SyncFromGame(Mod.ActiveSetting);
+                graphics.SyncFromGame(settings);
         }
     }
 }
