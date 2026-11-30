@@ -167,7 +167,7 @@
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.0.0" />
+	<ModVersion Value="2.0.2" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.6.*" />
@@ -178,6 +178,7 @@
 		- performance fixes and optimizations
 		- garbage collection improvements
 		- ui improvements
+		- fix damage decals not appearing on some roads
 	</ChangeLog>
 
 	<!--Optional discussion link.-->

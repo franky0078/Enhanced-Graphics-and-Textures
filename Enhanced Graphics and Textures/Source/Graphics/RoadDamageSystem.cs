@@ -40,9 +40,15 @@ namespace Advanced_Graphics
             internal static Kind Read(int amount, int maxAmount, int size, int start, int opacity, int depth, int angle, int spread, int random, int color, int gloss) => new Kind
             {
                 Gloss = Mathf.Clamp(gloss, -1, 100),
-                Amount = Mathf.Clamp(amount, 0, maxAmount), Size = Mathf.Clamp(size, 25, 400), Start = Mathf.Clamp(start, 0, 100), Color = color & 0xffffff,
-                Opacity = Mathf.Clamp(opacity, 0, 100), Depth = Mathf.Clamp(depth, 0, 400), Angle = Mathf.Clamp(angle, 0, 90),
-                Spread = Mathf.Clamp(spread, 0, 100), Random = Mathf.Clamp(random, 0, 100)
+                Amount = Mathf.Clamp(amount, 0, maxAmount),
+                Size = Mathf.Clamp(size, 25, 400),
+                Start = Mathf.Clamp(start, 0, 100),
+                Color = color & 0xffffff,
+                Opacity = Mathf.Clamp(opacity, 0, 100),
+                Depth = Mathf.Clamp(depth, 0, 400),
+                Angle = Mathf.Clamp(angle, 0, 90),
+                Spread = Mathf.Clamp(spread, 0, 100),
+                Random = Mathf.Clamp(random, 0, 100)
             };
 
             internal int Placement => unchecked(((((Amount * 401 + Size) * 91 + Angle) * 101 + Spread) * 101) + Random);
@@ -52,7 +58,6 @@ namespace Advanced_Graphics
         private const float Radius = 260f, RebuildInterval = 0.25f, FadeRange = 0.08f, BoxHeight = 1.2f;
         private static readonly float[] PerMetre = { 0.1f, 0.035f, 0.03f };
         private const int Levels = 4, MaxDecals = 4000, LayerMask = 7, DrawOrder = 15;
-        // Lanes near the camera are collected from the whole city only every 2 s, on new or removed lanes, or after 80 m of camera movement.
         private const float NearMargin = 80f, NearRefresh = 2f;
 
         private PrefabSystem prefabSystem;
@@ -78,6 +83,8 @@ namespace Advanced_Graphics
         private int paintedDepth = -1, wantedDepth = -1, placement, look;
         private readonly Kind[] kinds = new Kind[Kinds];
         private float settleAt, nextRebuild, nextTemplateSearch, nextLog;
+        private int templateMisses;
+        private static readonly string[] RoadDecalNames = { "Marking", "Crosswalk", "Crossing", "Arrow", "Lane", "Road", "Street", "Parking" };
         private Vector3 lastCamera;
         private bool active;
 
@@ -108,7 +115,16 @@ namespace Advanced_Graphics
             }
             active = true;
             ReadSettings(s);
-            if (!PrepareMaterials()) return;
+            if (!PrepareMaterials())
+            {
+                if (Mod.DebugBackendEnabled && UnityEngine.Time.unscaledTime >= nextLog)
+                {
+                    nextLog = UnityEngine.Time.unscaledTime + 10f;
+                    Mod.LogLater("Road damage decals: waiting for materials (painting " + (painting != null) + ", painted " + (waiting != null || current != null) +
+                        ", template searches without result " + templateMisses + ").");
+                }
+                return;
+            }
             if (toolSystem.activeInfoview != null) return;
             var camera = Camera.main;
             if (camera == null) return;
@@ -234,13 +250,24 @@ namespace Advanced_Graphics
             if (materials == null)
             {
                 if (UnityEngine.Time.unscaledTime < nextTemplateSearch) return false;
-                var template = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.shader != null &&
-                    m.shader.name == "BH/Decals/DefaultDecalShader" && m.name.StartsWith("Batch (LaneMarkings", StringComparison.Ordinal));
+                var decals = Resources.FindObjectsOfTypeAll<Material>().Where(m => m != null && m.shader != null &&
+                    m.shader.name == "BH/Decals/DefaultDecalShader" && m.name.StartsWith("Batch (", StringComparison.Ordinal)).ToArray();
+                // Lane markings first, then other road decals, then any game decal that writes colour and normals.
+                var usable = decals.Where(m => m.IsKeywordEnabled("_MATERIAL_AFFECTS_ALBEDO") && m.IsKeywordEnabled("_MATERIAL_AFFECTS_NORMAL")).ToArray();
+                var template = decals.FirstOrDefault(m => m.name.StartsWith("Batch (LaneMarkings", StringComparison.Ordinal)) ??
+                    usable.FirstOrDefault(m => RoadDecalNames.Any(n => m.name.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0)) ??
+                    usable.FirstOrDefault();
+                if (template != null && Mod.DebugBackendEnabled)
+                    Mod.LogLater("Road damage decals: " + usable.Length + " usable decal batches: " + string.Join(", ", usable.Take(30).Select(m => m.name)) + ".");
                 if (template == null)
                 {
                     nextTemplateSearch = UnityEngine.Time.unscaledTime + 5f;
+                    if (++templateMisses == 3)
+                        Mod.LogLater("Road damage decals: no game decal material to copy yet (" + decals.Length + " decal batches" +
+                            (decals.Length > 0 ? ": " + string.Join(", ", decals.Take(8).Select(m => m.name)) : "") + ").");
                     return false;
                 }
+                Mod.LogLater("Road damage decals: using " + template.name + " as material template.");
                 box = CreateBox();
                 owned.Add(box);
                 materials = new Material[Variants];
@@ -345,7 +372,6 @@ namespace Advanced_Graphics
             }
         }
 
-        // Coarse pass over all lanes: distance with margin and lane type only; wear is read per rebuild.
         private void CollectNearLanes(float3 eye, int laneCount, float now)
         {
             near.Clear();
@@ -467,7 +493,6 @@ namespace Advanced_Graphics
             }
         }
 
-        // One draw per decal: instancing is not proven for the game's decal shaders.
         private void Draw()
         {
             for (int b = 0; b < batches.Length; b++)
@@ -502,6 +527,7 @@ namespace Advanced_Graphics
                 glossed[kind] = -2;
             }
             paintedDepth = -1;
+            templateMisses = 0;
             placement = look = 0;
             wantedDepth = -1;
             spots.Clear();
