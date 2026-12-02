@@ -168,16 +168,15 @@
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.1.0" />
+	<ModVersion Value="2.1.1" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
-	<GameVersion Value="1.6.*" />
+	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>
 		Latest changes:
 
-		- added optional tire track decals for roads and intersections, with adjustable opacity.
-		support for up to eight custom transparent PNG decals, with an in-game reload button.
+		- update for patch 1.7.0f
 	</ChangeLog>
 
 	<!--Optional discussion link.-->
