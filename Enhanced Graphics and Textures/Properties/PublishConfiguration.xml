@@ -53,7 +53,7 @@
 		Adjustable sidewalk texture tiling at road ends and junctions.
 
 
-		**Road wear and damage**
+		**Road wear, Tyre tracks and damage**
 
 		In the "Road wear" tab of the texture editor:
 
@@ -64,6 +64,7 @@
 		- Separate settings for cracks, potholes and patches: amount, size, start wear, opacity, depth, gloss, rotation, offset, randomness and colour filter
 		- Gravel roads stay without damage
 		- Damage is drawn near the camera only and is not stored in the savegame
+		- Optional tire track decals for roads and intersections, with adjustable opacity. Support for up to eight custom transparent PNG decals, with an in-game reload button.
 
 
 		**How to use**
@@ -167,7 +168,7 @@
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.0.2" />
+	<ModVersion Value="2.1.0" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.6.*" />
@@ -175,10 +176,8 @@
 	<ChangeLog>
 		Latest changes:
 
-		- performance fixes and optimizations
-		- garbage collection improvements
-		- ui improvements
-		- fix damage decals not appearing on some roads
+		- added optional tire track decals for roads and intersections, with adjustable opacity.
+		support for up to eight custom transparent PNG decals, with an in-game reload button.
 	</ChangeLog>
 
 	<!--Optional discussion link.-->

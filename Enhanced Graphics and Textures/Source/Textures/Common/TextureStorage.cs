@@ -8,6 +8,7 @@ namespace Advanced_Graphics
     {
         private static string Root => Path.Combine(Application.persistentDataPath, "ModsData", "Enhanced_Graphics_and_Textures", "Textures");
         internal static string Road => Path.Combine(Root, "Road");
+        internal static string RoadTireTracks => Path.Combine(Road, "TireTracks");
         internal static string RoadCracks => Path.Combine(Road, "Cracks");
         internal static string Sidewalk => Path.Combine(Root, "Sidewalk");
         internal static string AlleySidewalk => Path.Combine(Root, "AlleySidewalk");
@@ -19,7 +20,7 @@ namespace Advanced_Graphics
         internal static string GravelShoulder => Path.Combine(Root, "GravelSidewalk");
         internal static void EnsureDirectories()
         {
-            var folders = new[] { Road, RoadCracks, Footpath, Grass, Sidewalk, AlleySidewalk, Rail, RailCrossing, RoadGravel, GravelShoulder };
+            var folders = new[] { Road, RoadCracks, RoadTireTracks, Footpath, Grass, Sidewalk, AlleySidewalk, Rail, RailCrossing, RoadGravel, GravelShoulder };
             foreach (string folder in folders)
             {
                 try { Directory.CreateDirectory(folder); }

@@ -250,13 +250,7 @@ namespace Advanced_Graphics
             if (materials == null)
             {
                 if (UnityEngine.Time.unscaledTime < nextTemplateSearch) return false;
-                var decals = Resources.FindObjectsOfTypeAll<Material>().Where(m => m != null && m.shader != null &&
-                    m.shader.name == "BH/Decals/DefaultDecalShader" && m.name.StartsWith("Batch (", StringComparison.Ordinal)).ToArray();
-                // Lane markings first, then other road decals, then any game decal that writes colour and normals.
-                var usable = decals.Where(m => m.IsKeywordEnabled("_MATERIAL_AFFECTS_ALBEDO") && m.IsKeywordEnabled("_MATERIAL_AFFECTS_NORMAL")).ToArray();
-                var template = decals.FirstOrDefault(m => m.name.StartsWith("Batch (LaneMarkings", StringComparison.Ordinal)) ??
-                    usable.FirstOrDefault(m => RoadDecalNames.Any(n => m.name.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0)) ??
-                    usable.FirstOrDefault();
+                var template = FindRoadDecalTemplate(out var decals, out var usable);
                 if (template != null && Mod.DebugBackendEnabled)
                     Mod.LogLater("Road damage decals: " + usable.Length + " usable decal batches: " + string.Join(", ", usable.Take(30).Select(m => m.name)) + ".");
                 if (template == null)
@@ -273,17 +267,10 @@ namespace Advanced_Graphics
                 materials = new Material[Variants];
                 for (int v = 0; v < Variants; v++)
                 {
-                    var m = new Material(template) { name = "EGT Road damage " + v };
-                    m.DisableKeyword("ENABLE_VT");
-                    m.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
-                    m.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
-                    m.SetFloat("colossal_DecalLayerMask", BitConverter.Int32BitsToSingle(LayerMask));
+                    int order = DrawOrder + (KindOf(v) == Crack ? 0 : KindOf(v) == Patch ? 1 : 2);
+                    var m = CreateRoadDecalMaterial(template, "EGT Road damage " + v, order);
                     maskWrite2 = template.GetFloat("_DecalColorMask2");
                     maskWrite3 = template.GetFloat("_DecalColorMask3");
-                    int order = DrawOrder + (KindOf(v) == Crack ? 0 : KindOf(v) == Patch ? 1 : 2);
-                    m.SetFloat("_DrawOrder", order);
-                    m.renderQueue = 2000 + order;
-                    m.enableInstancing = true;
                     materials[v] = m;
                     owned.Add(m);
                 }
@@ -396,14 +383,19 @@ namespace Advanced_Graphics
         private (bool Damage, float Width) LaneType(Entity prefab)
         {
             if (laneTypes.TryGetValue(prefab, out var type)) return type;
-            float width = EntityManager.HasComponent<NetLaneData>(prefab) ? EntityManager.GetComponentData<NetLaneData>(prefab).m_Width : 3f;
-            bool damage = (prefabSystem.GetPrefabName(prefab) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) < 0;
-            if (damage && EntityManager.HasBuffer<SubMesh>(prefab))
-                foreach (var sub in EntityManager.GetBuffer<SubMesh>(prefab, true))
-                    if ((prefabSystem.GetPrefabName(sub.m_SubMesh) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) >= 0) damage = false;
-            type = (damage, width > 0.5f ? width : 3f);
+            type = ReadLaneType(EntityManager, prefabSystem, prefab);
             laneTypes[prefab] = type;
             return type;
+        }
+
+        internal static (bool Damage, float Width) ReadLaneType(EntityManager entities, PrefabSystem prefabs, Entity prefab)
+        {
+            float width = entities.HasComponent<NetLaneData>(prefab) ? entities.GetComponentData<NetLaneData>(prefab).m_Width : 3f;
+            bool damage = (prefabs.GetPrefabName(prefab) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) < 0;
+            if (damage && entities.HasBuffer<SubMesh>(prefab))
+                foreach (var sub in entities.GetBuffer<SubMesh>(prefab, true))
+                    if ((prefabs.GetPrefabName(sub.m_SubMesh) ?? "").IndexOf("Gravel", StringComparison.OrdinalIgnoreCase) >= 0) damage = false;
+            return (damage, width > 0.5f ? width : 3f);
         }
 
         private Spot[] GetSpots(Entity lane, Game.Net.Curve curve, float width)
@@ -545,7 +537,30 @@ namespace Advanced_Graphics
             box = null;
         }
 
-        private static Mesh CreateBox()
+        internal static Material FindRoadDecalTemplate(out Material[] decals, out Material[] usable)
+        {
+            decals = Resources.FindObjectsOfTypeAll<Material>().Where(m => m != null && m.shader != null &&
+                m.shader.name == "BH/Decals/DefaultDecalShader" && m.name.StartsWith("Batch (", StringComparison.Ordinal)).ToArray();
+            usable = decals.Where(m => m.IsKeywordEnabled("_MATERIAL_AFFECTS_ALBEDO") && m.IsKeywordEnabled("_MATERIAL_AFFECTS_NORMAL")).ToArray();
+            return decals.FirstOrDefault(m => m.name.StartsWith("Batch (LaneMarkings", StringComparison.Ordinal)) ??
+                usable.FirstOrDefault(m => RoadDecalNames.Any(n => m.name.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0)) ??
+                usable.FirstOrDefault();
+        }
+
+        internal static Material CreateRoadDecalMaterial(Material template, string name, int order)
+        {
+            var material = new Material(template) { name = name };
+            material.DisableKeyword("ENABLE_VT");
+            material.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
+            material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
+            material.SetFloat("colossal_DecalLayerMask", BitConverter.Int32BitsToSingle(LayerMask));
+            material.SetFloat("_DrawOrder", order);
+            material.renderQueue = 2000 + order;
+            material.enableInstancing = true;
+            return material;
+        }
+
+        internal static Mesh CreateBox()
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             try

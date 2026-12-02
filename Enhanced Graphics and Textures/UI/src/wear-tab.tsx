@@ -6,14 +6,17 @@ import { graphicsState$, group } from "./bindings";
 import { RoadSlider, SliderControl } from "./road-panel";
 import styles from "./road-panel.module.scss";
 
-export type WearKey = "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
+export type WearKey = "WearTireTracks" | "WearTireRoadDensity" | "WearTireJunctionChance" |
+    "WearTireJunctionAmount" | "WearTireJunctionMode" | "WearTireOpacity" | "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
     "WearCrackColor" | "WearPotholeColor" | "WearPatchColor" | "WearCrackGloss" | "WearPotholeGloss" | "WearPatchGloss" | "WearCracks" | "WearCrackSize" | "WearCrackStart" | "WearCrackOpacity" | "WearCrackDepth" | "WearCrackAngle" |
     "WearCrackSpread" | "WearCrackRandom" | "WearPotholes" | "WearPotholeSize" | "WearPotholeStart" | "WearPotholeOpacity" |
     "WearPotholeDepth" | "WearPotholeAngle" | "WearPotholeSpread" | "WearPotholeRandom" | "WearPatches" | "WearPatchSize" |
     "WearPatchStart" | "WearPatchOpacity" | "WearPatchDepth" | "WearPatchAngle" | "WearPatchSpread" | "WearPatchRandom";
 export type WearState = Record<WearKey, number> & { WearMatches: number; WearLanes: number; WearAverage: number; WearWorn: number; TexturesEnabled: number;
-    Debug: number; WearLayoutTest: number };
-export const wearInitial: WearState = { WearEnabled: 0, WearHidden: 0, WearOpacity: 100, WearDepth: 100, WearGloss: -1, WearColor: 0xffffff,
+    Debug: number; WearLayoutTest: number; WearTireCustomCount: number };
+export const wearInitial: WearState = { WearTireTracks: 0, WearTireRoadDensity: 25, WearTireJunctionChance: 50,
+    WearTireJunctionAmount: 2, WearTireJunctionMode: 0, WearTireOpacity: 65, WearTireCustomCount: 0,
+    WearEnabled: 0, WearHidden: 0, WearOpacity: 100, WearDepth: 100, WearGloss: -1, WearColor: 0xffffff,
     WearDamageEnabled: 0, WearCracks: 0, WearCrackSize: 100, WearPatches: 0, WearPotholeSize: 100, WearCrackStart: 20, WearPotholeStart: 40,
     WearCrackOpacity: 100, WearCrackDepth: 100, WearCrackAngle: 0, WearCrackSpread: 30, WearCrackRandom: 50,
     WearPotholes: 0, WearPotholeOpacity: 100, WearPotholeDepth: 100, WearPotholeAngle: 0, WearPotholeSpread: 30, WearPotholeRandom: 40,
@@ -26,6 +29,14 @@ const wearControls: (SliderControl & { key: WearKey })[] = [
     { key: "WearDepth", label: "WearDepth", min: 0, max: 1000, step: 1 },
     { key: "WearGloss", label: "WearGloss", min: -1, max: 100, step: 1 },
 ];
+const tireControls: (SliderControl & { key: WearKey; unit?: string })[] = [
+    { key: "WearTireRoadDensity", label: "Road density", min: 0, max: 300, step: 1 },
+    { key: "WearTireJunctionChance", label: "Junction chance", min: 0, max: 100, step: 5 },
+    { key: "WearTireJunctionAmount", label: "Max. tracks per junction", min: 1, max: 8, step: 1, unit: "" },
+    { key: "WearTireOpacity", label: "Track opacity", min: 0, max: 100, step: 5 },
+];
+const tireModes = [["TireBoth", "Both"], ["TireStraight", "Straight"], ["TireCurved", "Curves"]];
+
 type DamageControl = SliderControl & { key: WearKey; short: string; unit: string };
 // Same nine sliders per kind; the amount switches the rest on.
 const kindControls = (prefix: "Crack" | "Pothole" | "Patch", amount: WearKey): DamageControl[] => [
@@ -104,12 +115,13 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
         setWearSetting("reset", target);
     };
     const slider = (control: SliderControl & { key: WearKey; short?: string; unit?: string }) => <RoadSlider key={control.key} control={control}
-        label={text(control.short ?? control.key, control.label) + ` (${control.unit ?? "%"})`}
+        label={text(control.short ?? control.key, control.label) + (control.unit === "" ? "" : ` (${control.unit ?? "%"})`)}
         description={text(`Tip${control.key}`, control.label) + (control.key === "WearGloss" ? " (−1 = " + text("GameDefault", "Game default") + ")" : "")}
         value={draft[control.key]} onChange={next => set(control.key, next)} onCommit={flush}
         onReset={() => reset(control.key)} resetLabel={`${text("Reset", "Reset")} – ${text(control.key, control.label)}`} />;
+    const tireTracksOn = draft.WearTireTracks !== 0;
     const damageOn = draft.WearDamageEnabled !== 0;
-    const group = (kind: Exclude<WearColorKind, "wear">, title: string, fallback: string, amount: number, controls: DamageControl[]) => <React.Fragment key={kind}>
+    const damageGroup = (kind: Exclude<WearColorKind, "wear">, title: string, fallback: string, amount: number, controls: DamageControl[]) => <React.Fragment key={kind}>
         <div className={styles.damageGroup}>
             <span>{text(title, fallback)}</span>
             <button type="button" className={`${styles.reset} ${styles.wearColorButton}`} onClick={() => { flush(); onOpenColor(kind); }}>
@@ -165,11 +177,41 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
                 <button type="button" className={styles.reset} onClick={() => reset("wear")}>{text("ResetWear", "Reset road wear")}</button>
             </div>
         </>}
+        <div className={styles.separator} />
+        <Tooltip tooltip={text("TipWearTireTracks", "Scatter tire tracks along traffic lanes.")}>
+            <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={tireTracksOn}
+                onClick={() => toggle("WearTireTracks", tireTracksOn ? 0 : 1)}>
+                <span aria-hidden="true" className={`${styles.toggleBox} ${tireTracksOn ? styles.toggleOn : ""}`}>{tireTracksOn ? "✓" : ""}</span>
+                {text("WearTireTracks", "Tire tracks")}
+            </button>
+        </Tooltip>
+        {tireTracksOn && <>
+            {tireControls.map(slider)}
+            <div className={styles.source} role="group" aria-label={text("WearTireJunctionMode", "Junction lane types")}>
+                <span>{text("WearTireJunctionMode", "Junction lane types")}</span>
+                {tireModes.map(([key, fallback], mode) =>
+                    <button type="button" key={key} aria-pressed={draft.WearTireJunctionMode === mode}
+                        className={draft.WearTireJunctionMode === mode ? styles.selected : ""}
+                        onClick={() => toggle("WearTireJunctionMode", mode)}>
+                        {text(key, fallback)}
+                    </button>)}
+            </div>
+            <div className={styles.textureActions}>
+                <button type="button" className={styles.reset} onClick={() => trigger(group, "setGraphicsSetting", "OpenTireTrackFolder:1")}>
+                    {text("OpenTireTrackFolder", "Open PNG folder")}
+                </button>
+                <button type="button" className={styles.reset} onClick={() => trigger(group, "setGraphicsSetting", "ReloadTireTracks:1")}>
+                    {text("ReloadTireTracks", "Reload decals")}
+                </button>
+            </div>
+            <p className={styles.textureHint}>{text("TipOpenTireTrackFolder", "Add up to eight transparent PNGs with tracks running horizontally, then reload.")}</p>
+            <p className={styles.textureHint}>{text("TireLoaded", "Custom decals loaded")} · {value.WearTireCustomCount}</p>
+        </>}
         {damageOn && <>
             <div className={styles.separator} />
-            {group("crack", "WearCrackGroup", "Cracks", draft.WearCracks, crackControls)}
-            {group("pothole", "WearPotholeGroup", "Potholes", draft.WearPotholes, potholeControls)}
-            {group("patch", "WearPatchGroup", "Patches", draft.WearPatches, patchControls)}
+            {damageGroup("crack", "WearCrackGroup", "Cracks", draft.WearCracks, crackControls)}
+            {damageGroup("pothole", "WearPotholeGroup", "Potholes", draft.WearPotholes, potholeControls)}
+            {damageGroup("patch", "WearPatchGroup", "Patches", draft.WearPatches, patchControls)}
             <p className={styles.textureHint}>{text("WearDamageHint", "Each lane gets its own damage, more of it as the lane wears.")}</p>
         </>}
     </>;

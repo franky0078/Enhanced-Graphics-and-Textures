@@ -79,6 +79,16 @@ namespace Advanced_Graphics
             if (separator <= 0) return;
             string key = request.Substring(0, separator);
             string input = request.Substring(separator + 1);
+            if (key == "OpenTireTrackFolder")
+            {
+                s.OpenTireTrackFolder = true;
+                return;
+            }
+            if (key == "ReloadTireTracks")
+            {
+                s.ReloadTireTracks = true;
+                return;
+            }
             if (key == "reset")
             {
                 if (input == "all")
@@ -105,6 +115,12 @@ namespace Advanced_Graphics
                 if (!TryNumber(input, out float value)) return;
                 switch (key)
                 {
+                    case "WearTireTracks": s.WearTireTracks = value != 0; break;
+                    case "WearTireRoadDensity": s.WearTireRoadDensity = ClampInt(value, 0, Setting.MaxTireRoadDensity); break;
+                    case "WearTireJunctionChance": s.WearTireJunctionChance = ClampInt(value, 0, 100); break;
+                    case "WearTireJunctionAmount": s.WearTireJunctionAmount = ClampInt(value, 1, 8); break;
+                    case "WearTireJunctionMode": s.WearTireJunctionMode = (Setting.TireJunctionTracks)ClampInt(value, 0, 2); break;
+                    case "WearTireOpacity": s.WearTireOpacity = ClampInt(value, 0, 100); break;
                     case "WearEnabled": s.WearEnabled = value != 0; break;
                     case "WearHidden": s.WearHidden = value != 0; break;
                     case "WearOpacity": s.WearOpacity = ClampInt(value, 0, 300); break;
@@ -170,8 +186,9 @@ namespace Advanced_Graphics
                     default: return;
                 }
             }
-            // Graphics edits do not reconfigure or regenerate any road textures.
-            s.QueueGraphicsApply();
+            // Tire track settings are consumed directly by their rendering system.
+            if (!(key == "reset" ? input : key).StartsWith("WearTire", StringComparison.Ordinal))
+                s.QueueGraphicsApply();
             m_State = BuildState(s);
             QueueSave();
         }
@@ -198,6 +215,12 @@ namespace Advanced_Graphics
         {
             switch (key)
             {
+                case "WearTireTracks": s.WearTireTracks = false; break;
+                case "WearTireRoadDensity": s.WearTireRoadDensity = Setting.DefaultTireRoadDensity; break;
+                case "WearTireJunctionChance": s.WearTireJunctionChance = Setting.DefaultTireJunctionChance; break;
+                case "WearTireJunctionAmount": s.WearTireJunctionAmount = Setting.DefaultTireJunctionAmount; break;
+                case "WearTireJunctionMode": s.WearTireJunctionMode = Setting.TireJunctionTracks.Both; break;
+                case "WearTireOpacity": s.WearTireOpacity = Setting.DefaultTireOpacity; break;
                 case "WearEnabled": s.WearEnabled = false; break;
                 case "WearHidden": s.WearHidden = false; break;
                 case "WearOpacity": s.WearOpacity = 100; break;
@@ -280,6 +303,13 @@ namespace Advanced_Graphics
             var json = new StringBuilder("{\"show\":").Append(s.ShowGraphicsAppButton && s.GraphicsEnabled ? "true" : "false");
             Add(json, "x", s.GraphicsWindowX);
             Add(json, "y", s.GraphicsWindowY);
+            Add(json, "WearTireTracks", s.WearTireTracks ? 1 : 0);
+            Add(json, "WearTireRoadDensity", s.WearTireRoadDensity);
+            Add(json, "WearTireJunctionChance", s.WearTireJunctionChance);
+            Add(json, "WearTireJunctionAmount", s.WearTireJunctionAmount);
+            Add(json, "WearTireJunctionMode", (int)s.WearTireJunctionMode);
+            Add(json, "WearTireOpacity", s.WearTireOpacity);
+            Add(json, "WearTireCustomCount", Mod.RoadTireTracks?.CustomCount ?? 0);
             Add(json, "WearEnabled", s.WearEnabled ? 1 : 0);
             Add(json, "WearHidden", s.WearHidden ? 1 : 0);
             Add(json, "WearOpacity", s.WearOpacity);

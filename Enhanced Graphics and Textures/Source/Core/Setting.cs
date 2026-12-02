@@ -552,7 +552,12 @@ namespace Advanced_Graphics
         public override void SetDefaults()
         {
             ResetEndcapValues();
-            WearEnabled = WearHidden = WearDamageEnabled = false;
+            WearEnabled = WearHidden = WearDamageEnabled = WearTireTracks = false;
+            WearTireRoadDensity = DefaultTireRoadDensity;
+            WearTireJunctionChance = DefaultTireJunctionChance;
+            WearTireJunctionAmount = DefaultTireJunctionAmount;
+            WearTireJunctionMode = TireJunctionTracks.Both;
+            WearTireOpacity = DefaultTireOpacity;
             WearColorSelected = false;
             WearColor = 0xffffff;
             WearOpacity = WearDepth = WearCrackSize = WearPotholeSize = WearPatchSize = 100;

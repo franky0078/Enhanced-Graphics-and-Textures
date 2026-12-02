@@ -78,6 +78,7 @@ namespace Advanced_Graphics
                 entries[m_Setting.GetOptionDescLocaleID(name)] = entries[ui + "Graphics.Tip" + name];
             }
             AddWearDataEntries(entries);
+            AddTireTrackEntries(entries);
         }
 
         private void AddCustomNormalEntries(Dictionary<string, string> entries)

@@ -63,6 +63,7 @@ namespace Advanced_Graphics
         internal static AlleySidewalkSurfaceSystem AlleySidewalk;
         internal static AlleySidewalkAtlasSystem AlleySidewalkAtlas;
         internal static RoadWearSystem RoadWear;
+        internal static RoadTireTrackSystem RoadTireTracks;
         internal static ParkingRoadAtlasSystem ParkingRoadAtlas;
 
         public void OnLoad(UpdateSystem updateSystem)
@@ -77,6 +78,8 @@ namespace Advanced_Graphics
             updateSystem.UpdateAt<RoadWearSystem>(SystemUpdatePhase.Rendering);
             RoadWear = updateSystem.World.GetOrCreateSystemManaged<RoadWearSystem>();
             updateSystem.UpdateAt<RoadDamageSystem>(SystemUpdatePhase.Rendering);
+            updateSystem.UpdateAt<RoadTireTrackSystem>(SystemUpdatePhase.Rendering);
+            RoadTireTracks = updateSystem.World.GetOrCreateSystemManaged<RoadTireTrackSystem>();
             updateSystem.UpdateAt<GrassSurfaceSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<FootpathSurfaceSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<RoadMaterialInspector>(SystemUpdatePhase.Rendering);
@@ -198,6 +201,8 @@ namespace Advanced_Graphics
             }
             RoadWear?.Restore();
             RoadWear = null;
+            RoadTireTracks?.Release();
+            RoadTireTracks = null;
             CurbTexture.Configure(0);
             ActiveSetting = null;
             ParkingRoadAtlas?.RestoreParkingNow();
