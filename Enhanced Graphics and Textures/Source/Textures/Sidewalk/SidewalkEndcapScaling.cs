@@ -51,7 +51,7 @@ namespace Advanced_Graphics
             if (m_EndcapMaterials.TryGetValue((source, roadEnd, largeRoad), out var result)) return result;
             var mask = source.HasProperty("_MaskMap") ? source.GetTexture("_MaskMap") : null;
             bool parking = mask != null && mask.name.StartsWith("ParkingLane7_", System.StringComparison.Ordinal);
-            bool road = mask != null && mask.name.StartsWith("RoadEU_", System.StringComparison.Ordinal);
+            bool road = mask != null && SurfaceNames.StartsWithAny(mask.name, SurfaceNames.RoadAtlasAny);
             if (!parking && !road) return source;
             result = new Material(source) { name = "Enhanced Graphics and Textures endcap " + source.name,
                 hideFlags = HideFlags.HideAndDontSave };

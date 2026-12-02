@@ -355,6 +355,8 @@ namespace Advanced_Graphics
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool WearEnabled { get; set; }
         public bool WearOverrideDisabled => TexturesDisabled || !WearEnabled;
+        // Game 1.7 removed the gravel sidewalk and alley sidewalk surfaces.
+        public bool LegacySurfacesHidden => SurfaceNames.SurfaceAssets;
         public bool WearDamageDisabled => TexturesDisabled || !WearDamageEnabled;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearOverrideDisabled))]
@@ -373,6 +375,14 @@ namespace Advanced_Graphics
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearOverrideDisabled))]
         [SettingsUISlider(min = 0, max = 1000, step = 1, scalarMultiplier = 1)]
         public int WearDepth { get; set; } = 100;
+        // Gravel road lanes (GravelLane decals), edited in the road wear tab.
+        [SettingsUIHidden] public bool GravelWearEnabled { get; set; }
+        [SettingsUIHidden] public bool GravelWearHidden { get; set; }
+        [SettingsUIHidden] public bool GravelWearColorSelected { get; set; }
+        [SettingsUIHidden] public int GravelWearColor { get; set; } = 0xffffff;
+        [SettingsUIHidden] public int GravelWearOpacity { get; set; } = 100;
+        [SettingsUIHidden] public int GravelWearGloss { get; set; } = -1;
+        [SettingsUIHidden] public int GravelWearDepth { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool WearDamageEnabled { get; set; }
@@ -577,6 +587,10 @@ namespace Advanced_Graphics
             WearPotholeRandom = DefaultWearPotholeRandom;
             WearPatchRandom = DefaultWearPatchRandom;
             WearGloss = -1;
+            GravelWearEnabled = GravelWearHidden = GravelWearColorSelected = false;
+            GravelWearColor = 0xffffff;
+            GravelWearOpacity = GravelWearDepth = 100;
+            GravelWearGloss = -1;
             ResetRailCrossing();
             UseRoadNormalMap = UseSidewalkNormalMap = UseAlleySidewalkNormalMap = UseRoadGravelNormalMap = UseGravelShoulderNormalMap = UseRailNormalMap = UseGrassNormalMap = false;
             SurfaceTextureMipBias = 0f;
@@ -744,10 +758,12 @@ namespace Advanced_Graphics
                 RoadGravelDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
                 RoadGravelUvSizePercent, RoadGravelDepthStrengthPercent, 1f,
                 RoadGravelUvOffsetX, RoadGravelUvOffsetY, RoadGravelUvRotation, 0, 100, 100, 100, 50, RoadGravelFilterColor, RoadGravelFilterOpacityPercent);
-            Mod.GravelShoulderSurface?.Configure((textures && GravelShoulderEnabled) && GravelShoulderDetail != 0,
+            // Game 1.7 has no gravel sidewalk and no alley sidewalk surfaces any more.
+            bool legacySurfaces = !SurfaceNames.SurfaceAssets;
+            Mod.GravelShoulderSurface?.Configure((textures && legacySurfaces && GravelShoulderEnabled) && GravelShoulderDetail != 0,
                 GravelShoulderDetail, RoadTextureSource.Generated, 100, 100, 1f,
                 0, 0, 0, 0, 100, 100, 100, 50);
-            Mod.GravelShoulder?.Configure((textures && GravelShoulderEnabled), GravelShoulderUvSizePercent, GravelShoulderDepthStrengthPercent,
+            Mod.GravelShoulder?.Configure((textures && legacySurfaces && GravelShoulderEnabled), GravelShoulderUvSizePercent, GravelShoulderDepthStrengthPercent,
                 GravelShoulderDetail, GravelShoulderUvOffsetX, GravelShoulderUvOffsetY, GravelShoulderUvRotation, GravelShoulderFilterColor, GravelShoulderFilterOpacityPercent);
             Mod.RoadAsphalt?.Configure((textures && RoadAsphaltEnabled), RoadAsphaltDetail, RoadAsphaltDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
                 RoadUvSizePercent, RoadDepthStrengthPercent, RoadTextureTiling,
@@ -759,13 +775,13 @@ namespace Advanced_Graphics
                 SidewalkCrackWidthPercent, SidewalkCrackOpacityPercent, SidewalkCrackRandomnessPercent, SidewalkFilterColor, SidewalkFilterOpacityPercent,
                 crackDepth: SidewalkCrackDepthStrengthPercent, crackRotation: SidewalkCrackRotation,
                 crackOffsetX: SidewalkCrackOffsetX, crackOffsetY: SidewalkCrackOffsetY);
-            Mod.AlleySidewalk?.Configure((textures && AlleySidewalkEnabled), AlleySidewalkDetail, AlleySidewalkDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
+            Mod.AlleySidewalk?.Configure((textures && legacySurfaces && AlleySidewalkEnabled), AlleySidewalkDetail, AlleySidewalkDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
                 AlleySidewalkUvSizePercent, AlleySidewalkDepthStrengthPercent, AlleySidewalkTextureTiling,
                 AlleySidewalkUvOffsetX, AlleySidewalkUvOffsetY, AlleySidewalkUvRotation, AlleySidewalkCrackCount, AlleySidewalkCrackSizePercent,
                 AlleySidewalkCrackWidthPercent, AlleySidewalkCrackOpacityPercent, AlleySidewalkCrackRandomnessPercent, AlleySidewalkFilterColor, AlleySidewalkFilterOpacityPercent,
                 crackDepth: AlleySidewalkCrackDepthStrengthPercent, crackRotation: AlleySidewalkCrackRotation,
                 crackOffsetX: AlleySidewalkCrackOffsetX, crackOffsetY: AlleySidewalkCrackOffsetY);
-            Mod.AlleySidewalkAtlas?.Configure((textures && AlleySidewalkEnabled) &&
+            Mod.AlleySidewalkAtlas?.Configure((textures && legacySurfaces && AlleySidewalkEnabled) &&
                 (AlleySidewalkDetail != 0 || AlleySidewalkUvSizePercent != 100 || AlleySidewalkDepthStrengthPercent != 0 ||
                  AlleySidewalkUvOffsetX != 0 || AlleySidewalkUvOffsetY != 0 || AlleySidewalkUvRotation != 0 || AlleySidewalkCrackCount != 0 || TextureColorFilter.IsActive(AlleySidewalkFilterColor, AlleySidewalkFilterOpacityPercent)), false);
             // Leave the original RoadEU atlas untouched at unchanged defaults.

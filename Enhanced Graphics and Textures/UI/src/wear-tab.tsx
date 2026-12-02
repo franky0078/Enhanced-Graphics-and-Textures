@@ -8,15 +8,17 @@ import styles from "./road-panel.module.scss";
 
 export type WearKey = "WearTireTracks" | "WearTireRoadDensity" | "WearTireJunctionChance" |
     "WearTireJunctionAmount" | "WearTireJunctionMode" | "WearTireOpacity" | "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
+    "GravelWearEnabled" | "GravelWearHidden" | "GravelWearOpacity" | "GravelWearDepth" | "GravelWearGloss" | "GravelWearColor" |
     "WearCrackColor" | "WearPotholeColor" | "WearPatchColor" | "WearCrackGloss" | "WearPotholeGloss" | "WearPatchGloss" | "WearCracks" | "WearCrackSize" | "WearCrackStart" | "WearCrackOpacity" | "WearCrackDepth" | "WearCrackAngle" |
     "WearCrackSpread" | "WearCrackRandom" | "WearPotholes" | "WearPotholeSize" | "WearPotholeStart" | "WearPotholeOpacity" |
     "WearPotholeDepth" | "WearPotholeAngle" | "WearPotholeSpread" | "WearPotholeRandom" | "WearPatches" | "WearPatchSize" |
     "WearPatchStart" | "WearPatchOpacity" | "WearPatchDepth" | "WearPatchAngle" | "WearPatchSpread" | "WearPatchRandom";
-export type WearState = Record<WearKey, number> & { WearMatches: number; WearLanes: number; WearAverage: number; WearWorn: number; TexturesEnabled: number;
+export type WearState = Record<WearKey, number> & { WearMatches: number; GravelWearMatches: number; WearLanes: number; WearAverage: number; WearWorn: number; TexturesEnabled: number;
     Debug: number; WearLayoutTest: number; WearTireCustomCount: number };
 export const wearInitial: WearState = { WearTireTracks: 0, WearTireRoadDensity: 25, WearTireJunctionChance: 50,
     WearTireJunctionAmount: 2, WearTireJunctionMode: 0, WearTireOpacity: 65, WearTireCustomCount: 0,
     WearEnabled: 0, WearHidden: 0, WearOpacity: 100, WearDepth: 100, WearGloss: -1, WearColor: 0xffffff,
+    GravelWearEnabled: 0, GravelWearHidden: 0, GravelWearOpacity: 100, GravelWearDepth: 100, GravelWearGloss: -1, GravelWearColor: 0xffffff, GravelWearMatches: -1,
     WearDamageEnabled: 0, WearCracks: 0, WearCrackSize: 100, WearPatches: 0, WearPotholeSize: 100, WearCrackStart: 20, WearPotholeStart: 40,
     WearCrackOpacity: 100, WearCrackDepth: 100, WearCrackAngle: 0, WearCrackSpread: 30, WearCrackRandom: 50,
     WearPotholes: 0, WearPotholeOpacity: 100, WearPotholeDepth: 100, WearPotholeAngle: 0, WearPotholeSpread: 30, WearPotholeRandom: 40,
@@ -28,6 +30,12 @@ const wearControls: (SliderControl & { key: WearKey })[] = [
     { key: "WearOpacity", label: "WearOpacity", min: 0, max: 300, step: 1 },
     { key: "WearDepth", label: "WearDepth", min: 0, max: 1000, step: 1 },
     { key: "WearGloss", label: "WearGloss", min: -1, max: 100, step: 1 },
+];
+// Gravel road lanes reuse the lane wear labels.
+const gravelControls: (SliderControl & { key: WearKey; short: string; tip: string })[] = [
+    { key: "GravelWearOpacity", label: "WearOpacity", short: "WearOpacity", tip: "WearOpacity", min: 0, max: 300, step: 1 },
+    { key: "GravelWearDepth", label: "WearDepth", short: "WearDepth", tip: "WearDepth", min: 0, max: 1000, step: 1 },
+    { key: "GravelWearGloss", label: "WearGloss", short: "WearGloss", tip: "WearGloss", min: -1, max: 100, step: 1 },
 ];
 const tireControls: (SliderControl & { key: WearKey; unit?: string })[] = [
     { key: "WearTireRoadDensity", label: "Road density", min: 0, max: 300, step: 1 },
@@ -68,8 +76,8 @@ export const setWearSetting = (key: WearKey | "reset", value: number | string) =
 const colorHex = (rgb: number) => "#" + (rgb & 0xffffff).toString(16).padStart(6, "0").toUpperCase();
 
 // Road wear of the game's lane decals: recolouring, relief and extra damage.
-export type WearColorKind = "wear" | "crack" | "pothole" | "patch";
-export const damageColorKeys: Record<Exclude<WearColorKind, "wear">, WearKey> = { crack: "WearCrackColor", pothole: "WearPotholeColor", patch: "WearPatchColor" };
+export type WearColorKind = "wear" | "gravel" | "crack" | "pothole" | "patch";
+export const damageColorKeys: Record<Exclude<WearColorKind, "wear" | "gravel">, WearKey> = { crack: "WearCrackColor", pothole: "WearPotholeColor", patch: "WearPatchColor" };
 
 const resetKeys = { crack: "ResetCrack", pothole: "ResetPothole", patch: "ResetPatch" };
 const resetFallbacks = { crack: "Reset cracks", pothole: "Reset potholes", patch: "Reset patches" };
@@ -104,9 +112,10 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
         if (timer.current === null) timer.current = setTimeout(flush, 80);
     };
     const toggle = (key: WearKey, next: number) => { set(key, next); flush(); };
-    const reset = (target: WearKey | "wear" | Exclude<WearColorKind, "wear">) => {
+    const reset = (target: WearKey | "wear" | "gravelWear" | Exclude<WearColorKind, "wear" | "gravel">) => {
         flush();
         if (target === "wear") for (const key of ["WearEnabled", "WearHidden", ...wearControls.map(c => c.key), "WearColor"] as WearKey[]) delete edits.current[key];
+        else if (target === "gravelWear") for (const key of ["GravelWearEnabled", "GravelWearHidden", ...gravelControls.map(c => c.key), "GravelWearColor"] as WearKey[]) delete edits.current[key];
         else if (target === "crack" || target === "pothole" || target === "patch") {
             const controls = target === "crack" ? crackControls : target === "pothole" ? potholeControls : patchControls;
             for (const key of [...controls.map(c => c.key), damageColorKeys[target]]) delete edits.current[key];
@@ -114,14 +123,14 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
         else delete edits.current[target];
         setWearSetting("reset", target);
     };
-    const slider = (control: SliderControl & { key: WearKey; short?: string; unit?: string }) => <RoadSlider key={control.key} control={control}
+    const slider = (control: SliderControl & { key: WearKey; short?: string; tip?: string; unit?: string }) => <RoadSlider key={control.key} control={control}
         label={text(control.short ?? control.key, control.label) + (control.unit === "" ? "" : ` (${control.unit ?? "%"})`)}
-        description={text(`Tip${control.key}`, control.label) + (control.key === "WearGloss" ? " (−1 = " + text("GameDefault", "Game default") + ")" : "")}
+        description={text(`Tip${control.tip ?? control.key}`, control.label) + (control.key === "WearGloss" || control.key === "GravelWearGloss" ? " (−1 = " + text("GameDefault", "Game default") + ")" : "")}
         value={draft[control.key]} onChange={next => set(control.key, next)} onCommit={flush}
         onReset={() => reset(control.key)} resetLabel={`${text("Reset", "Reset")} – ${text(control.key, control.label)}`} />;
     const tireTracksOn = draft.WearTireTracks !== 0;
     const damageOn = draft.WearDamageEnabled !== 0;
-    const damageGroup = (kind: Exclude<WearColorKind, "wear">, title: string, fallback: string, amount: number, controls: DamageControl[]) => <React.Fragment key={kind}>
+    const damageGroup = (kind: Exclude<WearColorKind, "wear" | "gravel">, title: string, fallback: string, amount: number, controls: DamageControl[]) => <React.Fragment key={kind}>
         <div className={styles.damageGroup}>
             <span>{text(title, fallback)}</span>
             <button type="button" className={`${styles.reset} ${styles.wearColorButton}`} onClick={() => { flush(); onOpenColor(kind); }}>
@@ -175,6 +184,34 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
             {wearControls.map(slider)}
             <div className={`${styles.textureActions} ${styles.compactActions}`}>
                 <button type="button" className={styles.reset} onClick={() => reset("wear")}>{text("ResetWear", "Reset road wear")}</button>
+            </div>
+        </>}
+        <div className={styles.separator} />
+        <div className={styles.damageGroup}><span>{text("GravelWear", "Gravel road lanes")}</span></div>
+        <div className={styles.source}>
+            {["GameDefault", "WearEnabled"].map((key, mode) =>
+                <button type="button" key={key} aria-pressed={draft.GravelWearEnabled === mode}
+                    className={draft.GravelWearEnabled === mode ? styles.selected : ""}
+                    onClick={() => toggle("GravelWearEnabled", mode)}>
+                    {text(key, mode === 0 ? "Game default" : "Custom settings")}
+                </button>)}
+        </div>
+        {value.GravelWearMatches >= 0 && <p className={styles.textureHint}>{text("GravelWearMaterials", "Matched gravel lane materials")} · {value.GravelWearMatches}</p>}
+        {draft.GravelWearEnabled !== 0 && <>
+            <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.GravelWearHidden !== 0}
+                onClick={() => toggle("GravelWearHidden", draft.GravelWearHidden ? 0 : 1)}>
+                <span aria-hidden="true" className={`${styles.toggleBox} ${draft.GravelWearHidden ? styles.toggleOn : ""}`}>{draft.GravelWearHidden ? "✓" : ""}</span>
+                {text("GravelWearHidden", "Hide gravel road lanes")}
+            </button>
+            <div className={`${styles.textureActions} ${styles.startActions}`}>
+                <button type="button" className={`${styles.reset} ${styles.wearColorButton}`} onClick={() => { flush(); onOpenColor("gravel"); }}>
+                    <span className={styles.colorSwatch} style={{ backgroundColor: draft.GravelWearColor !== 0xffffff ? colorHex(draft.GravelWearColor) : "transparent" }} />
+                    {text("GravelWearColor", "Gravel lane colour")}
+                </button>
+            </div>
+            {gravelControls.map(slider)}
+            <div className={`${styles.textureActions} ${styles.compactActions}`}>
+                <button type="button" className={styles.reset} onClick={() => reset("gravelWear")}>{text("ResetGravelWear", "Reset gravel road lanes")}</button>
             </div>
         </>}
         <div className={styles.separator} />

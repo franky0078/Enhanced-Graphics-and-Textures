@@ -277,7 +277,6 @@ namespace Advanced_Graphics
             catch { UnityEngine.Object.Destroy(result); throw; }
         }
 
-        // Measures the repeat shifts from the column profile of the filled sidewalk strip.
         private static void MeasureRepeatShifts(Unity.Collections.NativeArray<Color32> pixels, int width, int height)
         {
             try
@@ -464,7 +463,7 @@ namespace Advanced_Graphics
                     material.name == null || !material.name.StartsWith("Batch (", StringComparison.Ordinal) ||
                     !material.HasProperty(ParkingColorSlot)) continue;
                 var color = material.GetTexture(ParkingColorSlot);
-                if (color == null || color.name == null || !color.name.StartsWith("RoadEU_BaseColor", StringComparison.Ordinal)) continue;
+                if (color == null || color.name == null || !SurfaceNames.StartsWithAny(color.name, SurfaceNames.RoadAtlasColor)) continue;
                 AppendMaterialProperties(text, "ROADEU reference", material);
                 break;
             }

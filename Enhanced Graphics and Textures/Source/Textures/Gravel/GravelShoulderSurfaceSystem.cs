@@ -7,20 +7,24 @@ namespace Advanced_Graphics
         protected override string TextureFolder => TextureStorage.GravelShoulder;
         protected override string TextureFileName => "GravelShoulder_BaseColor.png";
         protected override string SurfaceName => "Gravel sidewalk";
-        protected override bool ApplyToSourceMaterials => false;
+        protected override bool ApplyToSourceMaterials => SurfaceNames.SurfaceAssets;
         protected override bool KeepTileReadable => true;
         protected override bool CacheSourceColor => true;
-        // Depth is applied in the shoulder's worker, without rebuilding tiles.
-        protected override float AuthoredNormalStrength => 1f;
-        protected override float CustomNormalStrength => 1f;
-        protected override Texture OriginalNormalSource => Mod.RoadGravel?.OriginalGravelNormal;
+        protected override float AuthoredNormalStrength => SurfaceNames.SurfaceAssets ? base.AuthoredNormalStrength : 1f;
+        protected override float CustomNormalStrength => SurfaceNames.SurfaceAssets ? base.CustomNormalStrength : 1f;
+        protected override Texture OriginalNormalSource => SurfaceNames.SurfaceAssets
+            ? base.OriginalNormalSource : Mod.RoadGravel?.OriginalGravelNormal;
 
         protected override Texture2D LoadOriginalColor()
         {
-            return Mod.RoadGravel?.CopyOriginalGravelColor() ?? base.LoadOriginalColor();
+            return SurfaceNames.SurfaceAssets ? base.LoadOriginalColor()
+                : Mod.RoadGravel?.CopyOriginalGravelColor() ?? base.LoadOriginalColor();
         }
 
-        protected override void EncodeNormalPixels(Color32[] pixels) { }
+        protected override void EncodeNormalPixels(Color32[] pixels)
+        {
+            if (SurfaceNames.SurfaceAssets) base.EncodeNormalPixels(pixels);
+        }
     }
 }
 

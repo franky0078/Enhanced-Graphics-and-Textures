@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Game;
+using Game.Rendering;
 using UnityEngine;
 
 namespace Advanced_Graphics
 {
-    // Recolours the game's lane wear decals; pixel work runs on a worker thread after the sliders rest.
     public partial class RoadWearSystem : GameSystemBase
     {
         private sealed class Original
@@ -15,8 +15,23 @@ namespace Advanced_Graphics
             internal float Gloss, Depth;
             internal string DepthSlot;
             internal string ColorSlot, NormalSlot;
-            internal bool HasGloss, Virtual, HasBaseColor;
+            internal bool HasGloss, Virtual, HasBaseColor, Gravel;
             internal UnityEngine.Color BaseColor;
+        }
+
+        private struct Look
+        {
+            internal int Tint, Opacity, Gloss, Depth;
+            internal static readonly Look Default = new Look { Tint = -1, Opacity = 100, Gloss = -1, Depth = 100 };
+            internal bool IsDefault => Tint < 0 && Opacity == 100 && Gloss < 0 && Depth == 100;
+
+            internal static Look From(bool custom, bool hidden, bool colorSelected, int color, int opacity, int gloss, int depth) => new Look
+            {
+                Tint = custom && !hidden && (colorSelected || color != 0xffffff) ? color : -1,
+                Opacity = !custom ? 100 : hidden ? 0 : opacity,
+                Gloss = !custom || hidden ? -1 : gloss,
+                Depth = !custom ? 100 : hidden ? 0 : depth
+            };
         }
 
         private sealed class Source
@@ -37,7 +52,20 @@ namespace Advanced_Graphics
         private readonly Dictionary<(Texture, Texture), Texture2D> normals = new Dictionary<(Texture, Texture), Texture2D>();
         private readonly Dictionary<(Texture, bool), Source> sources = new Dictionary<(Texture, bool), Source>();
         internal int MatchCount => active ? materials.Count : -1;
-        private int tint = -1, opacity = 100, gloss = -1, depth = 100;
+        internal int GravelMatchCount
+        {
+            get
+            {
+                if (!active) return -1;
+                int count = 0;
+                foreach (var original in materials.Values) if (original.Gravel) count++;
+                return count;
+            }
+        }
+        private readonly Look[] looks = { Look.Default, Look.Default };
+        private const string WearShader = "BH/Decals/CurvedDecalDeteriorationShader";
+        private readonly Dictionary<CustomBatch, bool> laneBatches = new Dictionary<CustomBatch, bool>();
+        private int laneSignature;
         private float nextPoll, settleAt;
         private int pendingSignature;
         private bool active, pendingRecolor, pendingRelief, layoutTest;
@@ -48,24 +76,22 @@ namespace Advanced_Graphics
         {
             var s = Mod.ActiveSetting;
             if (s == null || s.HasPendingApply) return;
-            bool custom = s.WearEnabled;
-            UpdateWearData(s.TexturesEnabled && (custom || s.WearDamageEnabled));
+            UpdateWearData(s.TexturesEnabled && (s.WearEnabled || s.WearDamageEnabled));
             if (building != null)
             {
                 if (!building.IsCompleted) return;
                 FinishBuild();
             }
-            int selected = custom && !s.WearHidden && (s.WearColorSelected || s.WearColor != 0xffffff) ? s.WearColor : -1;
-            int nextOpacity = !custom ? 100 : s.WearHidden ? 0 : s.WearOpacity;
-            int nextGloss = !custom || s.WearHidden ? -1 : s.WearGloss;
-            int nextDepth = !custom ? 100 : s.WearHidden ? 0 : s.WearDepth;
+            var car = Look.From(s.WearEnabled, s.WearHidden, s.WearColorSelected, s.WearColor, s.WearOpacity, s.WearGloss, s.WearDepth);
+            var gravel = Look.From(s.GravelWearEnabled, s.GravelWearHidden, s.GravelWearColorSelected, s.GravelWearColor,
+                s.GravelWearOpacity, s.GravelWearGloss, s.GravelWearDepth);
             bool nextLayoutTest = LayoutTest && Mod.DebugMode;
-            if (!s.TexturesEnabled || (selected < 0 && nextOpacity == 100 && nextGloss < 0 && nextDepth == 100 && !nextLayoutTest))
+            if (!s.TexturesEnabled || (car.IsDefault && gravel.IsDefault && !nextLayoutTest))
             {
                 if (active) Restore();
                 return;
             }
-            int signature = unchecked(((((17 * 31 + selected) * 31 + nextOpacity) * 31 + nextGloss) * 31 + nextDepth) * 31 + (nextLayoutTest ? 1 : 0));
+            int signature = unchecked((Hash(car) * 31 + Hash(gravel)) * 31 + (nextLayoutTest ? 1 : 0));
             if (signature != pendingSignature)
             {
                 pendingSignature = signature;
@@ -73,18 +99,19 @@ namespace Advanced_Graphics
             }
             if (UnityEngine.Time.unscaledTime < settleAt) return;
 
-            bool recolor = tint != selected || opacity != nextOpacity || layoutTest != nextLayoutTest;
-            bool relief = depth != nextDepth;
-            bool changed = !active || recolor || relief || gloss != nextGloss;
+            bool recolor = layoutTest != nextLayoutTest || ColorChanged(looks[0], car) || ColorChanged(looks[1], gravel);
+            bool relief = looks[0].Depth != car.Depth || looks[1].Depth != gravel.Depth;
+            bool changed = !active || recolor || relief || looks[0].Gloss != car.Gloss || looks[1].Gloss != gravel.Gloss;
             if (!changed && UnityEngine.Time.unscaledTime < nextPoll) return;
             nextPoll = UnityEngine.Time.unscaledTime + 2f;
-            bool scan = gate.ShouldScan(World, !active || (changed && materials.Count == 0));
+            int lanes = LaneBatchSignature();
+            bool newLanes = lanes != laneSignature;
+            laneSignature = lanes;
+            bool scan = gate.ShouldScan(World, !active || newLanes || (changed && materials.Count == 0));
             if (!changed && !scan) return;
             active = true;
-            tint = selected;
-            opacity = nextOpacity;
-            gloss = nextGloss;
-            depth = nextDepth;
+            looks[0] = car;
+            looks[1] = gravel;
             layoutTest = nextLayoutTest;
             if (scan) ScanMaterials();
             if (recolor || relief)
@@ -93,6 +120,44 @@ namespace Advanced_Graphics
                 return;
             }
             ApplyMaterials();
+        }
+
+        private static int Hash(Look look) =>
+            unchecked((((17 * 31 + look.Tint) * 31 + look.Opacity) * 31 + look.Gloss) * 31 + look.Depth);
+
+        private static bool ColorChanged(Look a, Look b) => a.Tint != b.Tint || a.Opacity != b.Opacity;
+
+        private Look LookOf(Original original) => looks[original.Gravel ? 1 : 0];
+
+        private int LaneBatchSignature()
+        {
+            try
+            {
+                var manager = World.GetExistingSystemManaged<BatchManagerSystem>();
+                if (manager == null) return 0;
+                var batches = manager.GetManagedBatches();
+                int count = batches.BatchCount;
+                if (laneBatches.Count > count * 2 + 1024) laneBatches.Clear();
+                unchecked
+                {
+                    int hash = 17;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var batch = batches.GetBatch(i) as CustomBatch;
+                        if (batch == null) continue;
+                        var material = batch.loadedMaterial;
+                        if (material == null) { hash = hash * 31 + i; continue; }
+                        if (!laneBatches.TryGetValue(batch, out bool lane))
+                        {
+                            lane = material.shader != null && material.shader.name == WearShader;
+                            laneBatches[batch] = lane;
+                        }
+                        if (lane) hash = hash * 31 + material.GetInstanceID();
+                    }
+                    return hash;
+                }
+            }
+            catch { return laneSignature; }
         }
 
         private void ScanMaterials()
@@ -104,9 +169,9 @@ namespace Advanced_Graphics
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
             {
                 if (m == null || materials.ContainsKey(m)) continue;
-                bool namedLane = m.name.StartsWith("Batch (CarLane", StringComparison.OrdinalIgnoreCase) ||
-                    m.name.StartsWith("Batch (GravelLane", StringComparison.OrdinalIgnoreCase);
-                bool wearShader = m.shader != null && m.shader.name == "BH/Decals/CurvedDecalDeteriorationShader";
+                bool gravelLane = m.name.StartsWith("Batch (GravelLane", StringComparison.OrdinalIgnoreCase);
+                bool namedLane = gravelLane || m.name.StartsWith("Batch (CarLane", StringComparison.OrdinalIgnoreCase);
+                bool wearShader = m.shader != null && m.shader.name == WearShader;
                 string slot = FindLaneColorSlot(m, namedLane || wearShader);
                 if (slot == null) continue;
                 string normalSlot = slot == "_BaseColorMap" ? "_NormalMap" : "_WorldspaceNormalMap";
@@ -114,7 +179,10 @@ namespace Advanced_Graphics
                 string normal = m.HasProperty("_NormalScale") ? "_NormalScale" :
                     m.HasProperty("_NormalStrength") ? "_NormalStrength" : null;
                 bool hasBase = m.HasProperty("_BaseColor");
+                var laneColor = m.GetTexture(slot);
+                gravelLane |= laneColor != null && laneColor.name.StartsWith("GravelLane_BaseColor", StringComparison.OrdinalIgnoreCase);
                 materials.Add(m, new Original {
+                    Gravel = gravelLane,
                     ColorSlot = slot, Color = m.GetTexture(slot), Virtual = m.IsKeywordEnabled("ENABLE_VT"),
                     NormalSlot = normalSlot, Normal = normalSlot == null ? null : m.GetTexture(normalSlot),
                     HasGloss = m.HasProperty("_Smoothness"), Gloss = m.HasProperty("_Smoothness") ? m.GetFloat("_Smoothness") : 0f,
@@ -125,28 +193,37 @@ namespace Advanced_Graphics
             gate.Passed(World, materials.Count == 0);
         }
 
-        private bool NeedsColor(Original original) => tint >= 0 || opacity != 100 || layoutTest;
+        private bool NeedsColor(Original original)
+        {
+            var look = LookOf(original);
+            return look.Tint >= 0 || look.Opacity != 100 || layoutTest;
+        }
 
-        private bool NeedsRelief(Original original) => original.NormalSlot != null && opacity != 0 &&
-            depth != 100 && (depth > 100 || original.DepthSlot == null || original.Depth <= 0f || original.Normal == null);
+        private bool NeedsRelief(Original original)
+        {
+            var look = LookOf(original);
+            return original.NormalSlot != null && look.Opacity != 0 && look.Depth != 100 &&
+                (look.Depth > 100 || original.DepthSlot == null || original.Depth <= 0f || original.Normal == null);
+        }
 
         private void StartBuild(bool recolor, bool relief)
         {
             pendingRecolor = recolor;
             pendingRelief = relief;
-            var colorJobs = new List<(Texture Texture, Source Source)>();
-            var normalJobs = new List<((Texture, Texture) Key, Source Color, Source Normal)>();
+            var colorJobs = new List<(Texture Texture, Source Source, Look Look)>();
+            var normalJobs = new List<((Texture, Texture) Key, Source Color, Source Normal, Look Look)>();
             try
             {
                 foreach (var original in materials.Values)
                 {
                     if (original.Color == null) continue;
-                    if (NeedsColor(original) && opacity != 0 && !colorJobs.Exists(job => job.Texture == original.Color))
-                        colorJobs.Add((original.Color, ReadSource(original.Color, false)));
+                    var look = LookOf(original);
+                    if (NeedsColor(original) && look.Opacity != 0 && !colorJobs.Exists(job => job.Texture == original.Color))
+                        colorJobs.Add((original.Color, ReadSource(original.Color, false), look));
                     var key = (original.Color, original.Normal);
                     if (NeedsRelief(original) && !normalJobs.Exists(job => job.Key == key))
                         normalJobs.Add((key, ReadSource(original.Color, false),
-                            original.Normal != null ? ReadSource(original.Normal, true) : null));
+                            original.Normal != null ? ReadSource(original.Normal, true) : null, look));
                 }
             }
             catch (Exception ex)
@@ -154,14 +231,15 @@ namespace Advanced_Graphics
                 Mod.log.Error(ex, "Road wear textures could not be read.");
                 return;
             }
+            bool test = layoutTest;
             building = Task.Run(() =>
             {
                 var result = new Prepared();
                 foreach (var job in colorJobs)
-                    result.Colors[job.Texture] = new Source { Pixels = TintPixels(job.Source),
+                    result.Colors[job.Texture] = new Source { Pixels = TintPixels(job.Source, job.Look, test),
                         Width = job.Source.Width, Height = job.Source.Height };
                 foreach (var job in normalJobs)
-                    result.Normals[job.Key] = new Source { Pixels = ReliefPixels(job.Color, job.Normal),
+                    result.Normals[job.Key] = new Source { Pixels = ReliefPixels(job.Color, job.Normal, job.Look.Depth),
                         Width = job.Color.Width, Height = job.Color.Height };
                 return result;
             });
@@ -190,8 +268,9 @@ namespace Advanced_Graphics
                 var m = pair.Key;
                 var original = pair.Value;
                 if (m == null || original.Color == null) continue;
-                if (original.HasGloss) m.SetFloat("_Smoothness", gloss < 0 ? original.Gloss : Mathf.Clamp01(gloss / 100f));
-                if (opacity != 0) ApplyDepth(m, original);
+                var look = LookOf(original);
+                if (original.HasGloss) m.SetFloat("_Smoothness", look.Gloss < 0 ? original.Gloss : Mathf.Clamp01(look.Gloss / 100f));
+                if (look.Opacity != 0) ApplyDepth(m, original);
                 else if (original.DepthSlot != null) m.SetFloat(original.DepthSlot, 0f);
                 if (!NeedsColor(original)) continue;
                 if (!colors.TryGetValue(original.Color, out var copy))
@@ -229,6 +308,7 @@ namespace Advanced_Graphics
 
         private void ApplyDepth(Material material, Original original)
         {
+            int depth = LookOf(original).Depth;
             if (!NeedsRelief(original))
             {
                 if (original.DepthSlot != null) material.SetFloat(original.DepthSlot, original.Depth * depth / 100f);
@@ -243,7 +323,7 @@ namespace Advanced_Graphics
                     if (prepared == null || !prepared.Normals.TryGetValue(key, out pixels))
                     {
                         var color = ReadSource(original.Color, false);
-                        pixels = new Source { Pixels = ReliefPixels(color, original.Normal != null ? ReadSource(original.Normal, true) : null),
+                        pixels = new Source { Pixels = ReliefPixels(color, original.Normal != null ? ReadSource(original.Normal, true) : null, depth),
                             Width = color.Width, Height = color.Height };
                     }
                     copy = MakeMap(original.Normal ?? original.Color, pixels, true);
@@ -279,29 +359,30 @@ namespace Advanced_Graphics
 
         private Texture2D ColorTexture(Original original)
         {
-            if (opacity == 0)
+            var look = LookOf(original);
+            if (look.Opacity == 0)
                 return MakeMap(original.Color, new Source { Pixels = new[] { new Color32(0, 0, 0, 0) }, Width = 1, Height = 1 }, false);
             if (prepared == null || !prepared.Colors.TryGetValue(original.Color, out var pixels))
             {
                 var source = ReadSource(original.Color, false);
-                pixels = new Source { Pixels = TintPixels(source),
+                pixels = new Source { Pixels = TintPixels(source, look, layoutTest),
                     Width = source.Width, Height = source.Height };
             }
             return MakeMap(original.Color, pixels, false);
         }
 
-        private Color32[] TintPixels(Source source)
+        private static Color32[] TintPixels(Source source, Look look, bool test)
         {
-            if (layoutTest) return LayoutTestPixels(source.Width, source.Height);
+            if (test) return LayoutTestPixels(source.Width, source.Height);
             var data = (Color32[])source.Pixels.Clone();
+            int tint = look.Tint;
             int r = (tint >> 16) & 255, g = (tint >> 8) & 255, b = tint & 255;
-            float alphaScale = opacity / 100f;
+            float alphaScale = look.Opacity / 100f;
             for (int i = 0; i < data.Length; i++)
             {
                 var c = data[i];
                 if (tint >= 0)
                 {
-                    // Give dark wear texels the selected hue while retaining fine tonal variation.
                     int shade = 192 + ((54 * c.r + 183 * c.g + 19 * c.b) >> 10);
                     c.r = (byte)(r * shade / 255);
                     c.g = (byte)(g * shade / 255);
@@ -313,7 +394,7 @@ namespace Advanced_Graphics
             return data;
         }
 
-        private Color32[] ReliefPixels(Source wear, Source normal)
+        private static Color32[] ReliefPixels(Source wear, Source normal, int depth)
         {
             var input = wear.Pixels;
             int w = wear.Width, h = wear.Height;
@@ -408,6 +489,9 @@ namespace Advanced_Graphics
             materials.Clear();
             sources.Clear();
             diagnosed.Clear();
+            looks[0] = looks[1] = Look.Default;
+            laneBatches.Clear();
+            laneSignature = 0;
             pendingSignature = 0;
             active = false;
             gate.Reset();

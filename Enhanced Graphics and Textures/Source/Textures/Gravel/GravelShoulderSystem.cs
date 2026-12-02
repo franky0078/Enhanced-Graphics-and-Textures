@@ -46,7 +46,7 @@ namespace Advanced_Graphics
         {
             filterOpacityPercent = Math.Max(0, Math.Min(100, filterOpacityPercent));
             filterColor = Math.Max(0, Math.Min(0xffffff, filterColor));
-            size = Mathf.Clamp(size, 50, Setting.MaxTextureUvSize);
+            size = Mathf.Clamp(size, 10, Setting.MaxTextureUvSize);
             depth = Mathf.Clamp(depth, 0, Setting.MaxTextureDepthStrength);
             detail = Mathf.Clamp(detail, 0, 2);
             offsetX = Mathf.Clamp(offsetX, 0, Setting.MaxTextureUvOffset); offsetY = Mathf.Clamp(offsetY, 0, Setting.MaxTextureUvOffset);
@@ -86,7 +86,7 @@ namespace Advanced_Graphics
             if (m_Dirty && m_Work == null && m_Maps.Count > 0) StartWork();
             if (!m_Dirty && ++m_Frames < 120) return;
             m_Frames = 0;
-            // Material search only after new or reset batches or every 5 minutes (was every 3600 frames).
+
             if (!m_Dirty && !m_ScanGate.ShouldScan(World, false)) return;
             int added = 0;
             foreach (var material in Resources.FindObjectsOfTypeAll<Material>())

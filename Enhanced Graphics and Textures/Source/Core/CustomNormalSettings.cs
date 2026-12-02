@@ -12,6 +12,8 @@ namespace Advanced_Graphics
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool UseSidewalkNormalMap { get; set; } = false;
 
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
+
         [SettingsUISection(AlleySidewalkSection, AlleySidewalkGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool UseAlleySidewalkNormalMap { get; set; } = false;
@@ -19,6 +21,8 @@ namespace Advanced_Graphics
         [SettingsUISection(GravelSection, GravelGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool UseRoadGravelNormalMap { get; set; } = false;
+
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
 
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]

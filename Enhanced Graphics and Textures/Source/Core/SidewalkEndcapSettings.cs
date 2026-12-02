@@ -32,6 +32,7 @@ namespace Advanced_Graphics
         private float? m_AlleyEndcapUDraft;
         [SettingsUIHidden]
         public float AlleyEndcapU { get => m_AlleyEndcapU; set => m_AlleyEndcapU = ClampEndcapScale(value); }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(AlleySidewalkSection, AlleySidewalkGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0.1f, max = 8f, step = 0.05f, scalarMultiplier = 1, unit = Unit.kFloatSingleFraction)]
@@ -40,10 +41,12 @@ namespace Advanced_Graphics
         private float? m_AlleyEndcapVDraft;
         [SettingsUIHidden]
         public float AlleyEndcapV { get => m_AlleyEndcapV; set => m_AlleyEndcapV = ClampEndcapScale(value); }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(AlleySidewalkSection, AlleySidewalkGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0.1f, max = 8f, step = 0.05f, scalarMultiplier = 1, unit = Unit.kFloatSingleFraction)]
         public float AlleyEndcapVDraft { get => m_AlleyEndcapVDraft ?? AlleyEndcapV; set => m_AlleyEndcapVDraft = ClampEndcapScale(value); }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(AlleySidewalkSection, AlleySidewalkGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUIButton]

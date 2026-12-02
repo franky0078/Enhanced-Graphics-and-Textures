@@ -11,16 +11,14 @@ namespace Advanced_Graphics
     public abstract partial class RoadSurfaceSystemBase : GameSystemBase
     {
         private const string RoadShader = "BH/NetCompositionMeshLitShader";
-        private const string OriginalColorPrefix = "RoadEUWorldspace_BaseColor_";
-        private const string OriginalNormalPrefix = "RoadEUWorldspace_Normal_";
         public static string CustomTextureFolder => TextureStorage.Road;
         protected virtual string TextureFolder => CustomTextureFolder;
         protected virtual string TextureFileName => "Road_BaseColor.png";
         protected virtual string SurfaceName => "Road asphalt";
         protected virtual bool MatchesColor(Texture texture) => texture != null &&
-            texture.name.StartsWith(OriginalColorPrefix, StringComparison.Ordinal);
+            SurfaceNames.StartsWithAny(texture.name, SurfaceNames.AsphaltColor);
         protected virtual bool MatchesNormal(Texture texture) => texture != null &&
-            texture.name.StartsWith(OriginalNormalPrefix, StringComparison.Ordinal);
+            SurfaceNames.StartsWithAny(texture.name, SurfaceNames.AsphaltNormal);
         protected virtual bool MatchesShader(Material material) => material.shader != null && material.shader.name == RoadShader;
 
         protected virtual bool ApplyToSourceMaterials => true;
@@ -45,9 +43,19 @@ namespace Advanced_Graphics
             public string NormalSlot;
             public Vector2 ColorScale;
             public Vector2 NormalScale;
+            public bool HasUvScale;
+            public float UvScale;
+            public bool HasBlendParameters;
+            public Vector4 BlendParameters;
         }
+        private const string UvScaleSlot = "_WorldspaceUVScale";
+        private const string BlendParametersSlot = "_SurfaceBlendParameters";
 
         private readonly Dictionary<Material, Original> m_Original = new Dictionary<Material, Original>();
+        // Game 1.7 blends neighbouring surfaces at node slices; these slots reference the original worldspace textures.
+        private const string BlendColorSlot = "_SurfaceBlendAlbedo";
+        private const string BlendNormalSlot = "_SurfaceBlendNormalMap";
+        private readonly Dictionary<Material, Original> m_Blend = new Dictionary<Material, Original>();
         private Texture2D m_Color, m_Normal;
         private Texture2D m_CachedSourceColor;
         private int m_CachedSourceLevel = -1;
@@ -63,12 +71,10 @@ namespace Advanced_Graphics
         private Setting.RoadTextureSource m_Source;
         private int m_Frames;
         private const int PollFrames = 120;
-        // Material search only after new or reset batches, settings changes or every 5 minutes (was every 3600 frames).
         private readonly MaterialScanGate m_ScanGate = new MaterialScanGate();
         private bool m_Dirty;
         private bool m_TextureDirty;
         private bool m_NormalOnly;
-        // Color before the filter, so a filter-only change skips the full rebuild.
         private Color32[] m_ColorBeforeFilter;
         private bool m_FilterOnly;
         private bool m_UseCustomNormal;
@@ -81,7 +87,7 @@ namespace Advanced_Graphics
         protected int CurrentOffsetY => m_OffsetY;
         protected int CurrentRotation => m_Rotation;
         protected virtual bool BakeUvSizeIntoTexture => true;
-        protected virtual int MinimumUvSize => 50;
+        protected virtual int MinimumUvSize => 10;
         protected virtual float UvSizeMultiplier => 1f;
         protected virtual int SeamBlendDivisor => 8;
         protected virtual bool BlendTextureSeams => true;
@@ -239,7 +245,8 @@ namespace Advanced_Graphics
                 foreach (var pair in m_Original)
                     if (pair.Key == null) missing.Add(pair.Key);
                 foreach (var material in missing) m_Original.Remove(material);
-                foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
+                var allMaterials = Resources.FindObjectsOfTypeAll<Material>();
+                foreach (var material in allMaterials)
                 {
                     if (material == null || !MatchesShader(material))
                         continue;
@@ -255,6 +262,12 @@ namespace Advanced_Graphics
                             ColorScale = material.GetTextureScale(colorSlot),
                             NormalScale = normalSlot != null ? material.GetTextureScale(normalSlot) : Vector2.one
                         };
+                        // UV size via the material scale when it is not baked into the texture.
+                        if (!BakeUvSizeIntoTexture && colorSlot == "_WorldspaceAlbedo" && material.HasProperty(UvScaleSlot))
+                        {
+                            original.HasUvScale = true;
+                            original.UvScale = material.GetFloat(UvScaleSlot);
+                        }
                         m_Original.Add(material, original);
                         added++;
                     }
@@ -271,8 +284,11 @@ namespace Advanced_Graphics
                     material.SetTextureScale(original.ColorSlot, original.ColorScale);
                     if (original.NormalSlot != null)
                         material.SetTextureScale(original.NormalSlot, original.NormalScale);
+                    if (original.HasUvScale)
+                        material.SetFloat(UvScaleSlot, original.UvScale * 100f / m_UvSize);
                     OnSurfaceMaterialApplied(material);
                 }
+                ApplySurfaceBlends(allMaterials);
                 RefreshDependentWorldspaceBindings();
                 if (m_Dirty || added > 0)
                     Mod.log.Info($"{SurfaceName}: source {m_Source}, level {m_Level}, UV size {m_UvSize}%, tiling {m_Tiling:0.0}x, " +
@@ -388,7 +404,6 @@ namespace Advanced_Graphics
             timer.Log(color.width + "px");
         }
 
-        // New color texture from the stored pre-filter pixels and the current filter.
         private Texture2D BuildFilteredColor()
         {
             var previous = m_Color;
@@ -579,11 +594,9 @@ namespace Advanced_Graphics
             var pixels = PixelBuffer.Read(source);
             try
             {
-                // Keep asphalt relief independent of the dark crack overlay.
                 if (HasIndependentCrackControls) m_ColorBeforeCracks = pixels.Pixels.ToArray();
                 var mask = new byte[pixels.Length];
                 var random = new System.Random(73129 + m_CrackRandomness * 97);
-                // A custom image contains a whole crack pattern, so use a lower starting density and add only 0.05 per tiling unit above 1 (0.25 at 1; 0.60 at 8).
                 var customMask = m_CustomCracks ? LoadCrackMask() : null;
                 bool custom = customMask != null;
                 float density = custom ? (m_Tiling <= 1f ? m_Tiling * 0.25f : 0.25f + (m_Tiling - 1f) * 0.05f) : m_Tiling;
@@ -765,9 +778,71 @@ namespace Advanced_Graphics
                     material.SetTexture(pair.Value.NormalSlot, pair.Value.Normal);
                     material.SetTextureScale(pair.Value.NormalSlot, pair.Value.NormalScale);
                 }
+                if (pair.Value.HasUvScale)
+                    material.SetFloat(UvScaleSlot, pair.Value.UvScale);
                 OnSurfaceMaterialRestored(material);
             }
+            foreach (var pair in m_Blend)
+            {
+                var material = pair.Key;
+                if (material == null) continue;
+                if (pair.Value.Color != null && material.GetTexture(BlendColorSlot) == m_Color)
+                    material.SetTexture(BlendColorSlot, pair.Value.Color);
+                if (pair.Value.Normal != null && m_Normal != null && material.GetTexture(BlendNormalSlot) == m_Normal)
+                    material.SetTexture(BlendNormalSlot, pair.Value.Normal);
+                if (pair.Value.HasBlendParameters)
+                    material.SetVector(BlendParametersSlot, pair.Value.BlendParameters);
+            }
             RefreshDependentWorldspaceBindings();
+        }
+
+        // Replaces this surface's original textures where other net materials blend it in (game 1.7+).
+        private void ApplySurfaceBlends(Material[] materials)
+        {
+            if (m_Original.Count == 0 || m_Color == null) return;
+            var colors = new HashSet<Texture>();
+            var normals = new HashSet<Texture>();
+            foreach (var pair in m_Original)
+            {
+                if (pair.Value.ColorSlot != "_WorldspaceAlbedo") continue;
+                if (pair.Value.Color != null) colors.Add(pair.Value.Color);
+                if (pair.Value.Normal != null) normals.Add(pair.Value.Normal);
+            }
+            if (colors.Count == 0) return;
+            var stale = new List<Material>();
+            foreach (var pair in m_Blend)
+                if (pair.Key == null) stale.Add(pair.Key);
+            foreach (var material in stale) m_Blend.Remove(material);
+            foreach (var material in materials)
+            {
+                if (material == null || material.shader == null || material.shader.name != "BH/NetCompositionMeshLitShader" ||
+                    !material.HasProperty(BlendColorSlot)) continue;
+                var color = material.GetTexture(BlendColorSlot);
+                if (color == null) continue;
+                bool known = m_Blend.TryGetValue(material, out var original);
+                if (!colors.Contains(color) && !(known && color == m_Color)) continue;
+                if (!known || original.Color != color && color != m_Color)
+                {
+                    var normal = material.HasProperty(BlendNormalSlot) ? material.GetTexture(BlendNormalSlot) : null;
+                    original = new Original { Color = color, Normal = normals.Contains(normal) ? normal : null };
+                    // y = UV scale of the blended surface (read by AddSurfaceBlend from _WorldspaceUVScale).
+                    if (!BakeUvSizeIntoTexture && material.HasProperty(BlendParametersSlot))
+                    {
+                        original.HasBlendParameters = true;
+                        original.BlendParameters = material.GetVector(BlendParametersSlot);
+                    }
+                    m_Blend[material] = original;
+                }
+                material.SetTexture(BlendColorSlot, m_Color);
+                if (original.Normal != null)
+                    material.SetTexture(BlendNormalSlot, m_Normal != null ? m_Normal : original.Normal);
+                if (original.HasBlendParameters)
+                {
+                    var parameters = original.BlendParameters;
+                    parameters.y = parameters.y * 100f / m_UvSize;
+                    material.SetVector(BlendParametersSlot, parameters);
+                }
+            }
         }
 
         private void RefreshDependentWorldspaceBindings()

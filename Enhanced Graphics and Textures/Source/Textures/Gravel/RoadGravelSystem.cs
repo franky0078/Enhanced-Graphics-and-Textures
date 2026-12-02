@@ -28,7 +28,6 @@ namespace Advanced_Graphics
         {
             public Texture OriginalColor, OriginalNormal;
             public Texture2D FlatColor, FlatNormal;
-            public float OriginalUvScale, AppliedUvScale;
         }
         private readonly Dictionary<Material, AtlasPair> m_Atlases = new Dictionary<Material, AtlasPair>();
         private readonly HashSet<Material> m_UnavailableAtlases = new HashSet<Material>();
@@ -40,7 +39,7 @@ namespace Advanced_Graphics
 
         protected override bool MatchesShader(Material material) => material.shader != null &&
             material.shader.name == "BH/NetCompositionMeshLitShader" &&
-            material.name.StartsWith("Batch (Gravel_", StringComparison.Ordinal);
+            SurfaceNames.StartsWithAny(material.name, SurfaceNames.GravelMaterial);
 
         protected override bool TryGetOriginal(Material material, out string colorSlot, out string normalSlot,
             out Texture color, out Texture normal)
@@ -50,8 +49,8 @@ namespace Advanced_Graphics
             color = material.HasProperty(colorSlot) ? material.GetTexture(colorSlot) : null;
             normal = material.HasProperty(normalSlot) ? material.GetTexture(normalSlot) : null;
             bool matched = color != null && normal != null &&
-                color.name.StartsWith("GravelWorldspace_BaseColor_", StringComparison.Ordinal) &&
-                normal.name.StartsWith("GravelWorldspace_Normal_", StringComparison.Ordinal);
+                SurfaceNames.StartsWithAny(color.name, SurfaceNames.GravelColor) &&
+                SurfaceNames.StartsWithAny(normal.name, SurfaceNames.GravelNormal);
             if (matched && m_OriginalWorldspaceNormal == null) m_OriginalWorldspaceNormal = normal;
             return matched;
         }
@@ -131,7 +130,7 @@ namespace Advanced_Graphics
                 {
                     if (material == null || !MatchesShader(material)) continue;
                     var candidate = material.GetTexture("_WorldspaceNormalMap");
-                    if (candidate != null && candidate.name.StartsWith("GravelWorldspace_Normal_", StringComparison.Ordinal))
+                    if (candidate != null && SurfaceNames.StartsWithAny(candidate.name, SurfaceNames.GravelNormal))
                     { source = candidate; break; }
                 }
                 if (source == null || source.width != source.height || source.width > 4096) return null;
@@ -192,8 +191,7 @@ namespace Advanced_Graphics
                 }
                 try
                 {
-                    pair = new AtlasPair { OriginalColor = originalColor, OriginalNormal = originalNormal,
-                        OriginalUvScale = material.GetFloat(WorldspaceScaleSlot) };
+                    pair = new AtlasPair { OriginalColor = originalColor, OriginalNormal = originalNormal };
                     pair.FlatColor = FlattenBallastAtlas(originalColor, false);
                     pair.FlatNormal = FlattenBallastAtlas(originalNormal, true);
                     m_Atlases.Add(material, pair);
@@ -215,14 +213,7 @@ namespace Advanced_Graphics
                 OnSurfaceMaterialRestored(material);
                 return;
             }
-            float currentScale = material.GetFloat(WorldspaceScaleSlot);
-            float desiredScale = pair.OriginalUvScale * 100f / CurrentUvSize;
-            if (Mathf.Approximately(currentScale, pair.OriginalUvScale) ||
-                Mathf.Approximately(currentScale, pair.AppliedUvScale))
-            {
-                material.SetFloat(WorldspaceScaleSlot, desiredScale);
-                pair.AppliedUvScale = desiredScale;
-            }
+            // UV size: RoadSurfaceSystemBase sets _WorldspaceUVScale (also without this atlas, game 1.7).
             var currentColor = material.GetTexture(AtlasColorSlot);
             var currentNormal = material.GetTexture(AtlasNormalSlot);
             if ((currentColor != pair.OriginalColor && currentColor != pair.FlatColor) ||
@@ -234,8 +225,6 @@ namespace Advanced_Graphics
         protected override void OnSurfaceMaterialRestored(Material material)
         {
             if (!m_Atlases.TryGetValue(material, out var pair)) return;
-            if (Mathf.Approximately(material.GetFloat(WorldspaceScaleSlot), pair.AppliedUvScale))
-                material.SetFloat(WorldspaceScaleSlot, pair.OriginalUvScale);
             if (material.GetTexture(AtlasColorSlot) == pair.FlatColor)
                 material.SetTexture(AtlasColorSlot, pair.OriginalColor);
             if (material.GetTexture(AtlasNormalSlot) == pair.FlatNormal)

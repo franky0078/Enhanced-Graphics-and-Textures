@@ -70,18 +70,23 @@ namespace Advanced_Graphics
         [SettingsUIButton]
         public bool ResetRoadGravel { set { if (value) { ResetRoadGravelDefaults(); ApplyAndSave(); } } }
 
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
+
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         public bool GravelShoulderEnabled { get; set; }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 50, max = MaxTextureUvSize, step = 25, scalarMultiplier = 1)]
         public int GravelShoulderUvSizePercent { get; set; } = 100;
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = MaxTextureDepthStrength, step = 25, scalarMultiplier = 1)]
         public int GravelShoulderDepthStrengthPercent { get; set; }
         private int m_GravelShoulderDetail;
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = 2, step = 1, scalarMultiplier = 1)]
@@ -90,22 +95,27 @@ namespace Advanced_Graphics
             get => m_GravelShoulderDetail;
             set => SwitchTextureMode(4, ref m_GravelShoulderDetail, value);
         }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = MaxTextureUvOffset, step = 5, scalarMultiplier = 1)]
         public int GravelShoulderUvOffsetX { get; set; }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = MaxTextureUvOffset, step = 5, scalarMultiplier = 1)]
         public int GravelShoulderUvOffsetY { get; set; }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = 360, step = 1, scalarMultiplier = 1)]
         public int GravelShoulderUvRotation { get; set; }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUIButton]
         public bool ReloadGravelShoulderTexture { set { if (value) Mod.GravelShoulderSurface?.ReloadCustomTexture(); } }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUIButton]
@@ -122,6 +132,7 @@ namespace Advanced_Graphics
                 catch (Exception ex) { Mod.log.Error(ex, "Could not open gravel sidewalk texture folder."); }
             }
         }
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(GravelSidewalkSection, ShoulderGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUIButton]

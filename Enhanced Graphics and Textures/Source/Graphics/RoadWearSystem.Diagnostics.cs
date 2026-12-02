@@ -43,7 +43,8 @@ namespace Advanced_Graphics
                 report.AppendLine("Color slot: " + original.ColorSlot + " = " + Describe(original.Color) + ", virtual " + original.Virtual);
                 report.AppendLine("Normal slot: " + (original.NormalSlot ?? "-") + " = " + Describe(original.Normal));
                 report.AppendLine("Applied: " + Describe(applied) + ", now in slot: " + Describe(material.GetTexture(original.ColorSlot)));
-                report.AppendLine("Settings: tint " + tint + ", opacity " + opacity + ", gloss " + gloss + ", depth " + depth + ", layout test " + layoutTest);
+                report.AppendLine("Settings: lanes tint " + looks[0].Tint + ", opacity " + looks[0].Opacity + ", gloss " + looks[0].Gloss + ", depth " + looks[0].Depth +
+                    " | gravel lanes tint " + looks[1].Tint + ", opacity " + looks[1].Opacity + ", gloss " + looks[1].Gloss + ", depth " + looks[1].Depth + ", layout test " + layoutTest);
                 report.AppendLine("Base colour: " + (original.HasBaseColor ? original.BaseColor.ToString("0.###") : "-") + ", now " +
                     (material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor").ToString("0.###") : "-"));
                 report.AppendLine();

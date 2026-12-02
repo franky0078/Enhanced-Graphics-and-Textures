@@ -30,7 +30,7 @@ const initial: State = { show: true, enabled: false, filterColor: 0xffffff, filt
 
 const controls: { key: Key; label: string; min: number; max: number; step: number }[] = [
     { key: "detail", label: "Detail", min: 0, max: 2, step: 1 },
-    { key: "uv", label: "Uv", min: 50, max: 3000, step: 25 },
+    { key: "uv", label: "Uv", min: 10, max: 3000, step: 5 },
     { key: "parkingScale", label: "ParkingScale", min: 0.1, max: 8, step: 0.05 },
     { key: "depth", label: "Depth", min: 0, max: 3000, step: 25 },
     { key: "parkingDepth", label: "ParkingDepth", min: 0, max: 8, step: 0.1 },
@@ -500,13 +500,14 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
             onApply={next => { flushPending(); trigger(group, "setRoadSetting", `mipBias:${next}`); }} />}
         {open && colorOpen !== null && colorOpen !== "surface" && colorOpen !== "crossing" && wearVisible && (() => {
             const kind = colorOpen;
-            const key: WearKey = kind === "wear" ? "WearColor" : damageColorKeys[kind];
-            const groupTitle = { wear: "", crack: text("Graphics.WearCrackGroup", "Cracks"), pothole: text("Graphics.WearPotholeGroup", "Potholes"), patch: text("Graphics.WearPatchGroup", "Patches") }[kind];
-            return <ColorFilterWindow surface="road" mode={kind === "wear" ? 0 : 1} showOpacity={false}
+            const lane = kind === "wear" || kind === "gravel";
+            const key: WearKey = kind === "wear" ? "WearColor" : kind === "gravel" ? "GravelWearColor" : damageColorKeys[kind];
+            const groupTitle = { wear: "", gravel: text("Graphics.GravelWear", "Gravel road lanes"), crack: text("Graphics.WearCrackGroup", "Cracks"), pothole: text("Graphics.WearPotholeGroup", "Potholes"), patch: text("Graphics.WearPatchGroup", "Patches") }[kind];
+            return <ColorFilterWindow surface="road" mode={lane ? 0 : 1} showOpacity={false}
             noneValue={0xffffff}
             presets={[0x191918, 0x30302e, 0x454542, 0x5d5c58, 0x797872, 0x96948c, 0x483e34, 0x615242, 0x786754, 0x93816b, 0xac9b84, 0xc4b7a3]}
             title={kind === "wear" ? wearTitle : groupTitle}
-            hint={kind === "wear" ? text("Graphics.TipWearColor", "Colour of the lane wear.") : text("Graphics.TipWearDamageColor", "Colour of this damage; shading and relief stay.")}
+            hint={lane ? text("Graphics.TipWearColor", "Colour of the lane wear.") : text("Graphics.TipWearDamageColor", "Colour of this damage; shading and relief stay.")}
             color={wear[key]} opacity={100} text={text}
             panelClass={panelClass} savedPosition={colorWindowPosition} initialPosition={colorStart}
             onSavePosition={position => trigger(group, "setColorWindowPosition", `${position.x.toFixed(1)}:${position.y.toFixed(1)}`)}

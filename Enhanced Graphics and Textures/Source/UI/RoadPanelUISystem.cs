@@ -350,7 +350,7 @@ namespace Advanced_Graphics
         private static string BuildAlleySidewalkState(Setting s)
         {
             if (s == null) return "{}";
-            return "{\"filterColor\":" + s.AlleySidewalkFilterColor + ",\"filterOpacity\":" + s.AlleySidewalkFilterOpacityPercent + ",\"show\":" + (s.ShowAppButton && s.TexturesEnabled ? "true" : "false") +
+            return "{\"filterColor\":" + s.AlleySidewalkFilterColor + ",\"filterOpacity\":" + s.AlleySidewalkFilterOpacityPercent + ",\"show\":" + (s.ShowAppButton && s.TexturesEnabled && !s.LegacySurfacesHidden ? "true" : "false") +
                 ",\"enabled\":" + (s.AlleySidewalkEnabled ? "true" : "false") +
                 ",\"detail\":" + s.AlleySidewalkDetail +
                 ",\"uv\":" + s.AlleySidewalkUvSizePercent +
@@ -396,7 +396,7 @@ namespace Advanced_Graphics
         private static string BuildGravelState(Setting s, bool shoulder)
         {
             if (s == null) return "{}";
-            return "{\"filterColor\":" + (shoulder ? s.GravelShoulderFilterColor : s.RoadGravelFilterColor) + ",\"filterOpacity\":" + (shoulder ? s.GravelShoulderFilterOpacityPercent : s.RoadGravelFilterOpacityPercent) + ",\"show\":" + (s.ShowAppButton && s.TexturesEnabled ? "true" : "false") +
+            return "{\"filterColor\":" + (shoulder ? s.GravelShoulderFilterColor : s.RoadGravelFilterColor) + ",\"filterOpacity\":" + (shoulder ? s.GravelShoulderFilterOpacityPercent : s.RoadGravelFilterOpacityPercent) + ",\"show\":" + (s.ShowAppButton && s.TexturesEnabled && !(shoulder && s.LegacySurfacesHidden) ? "true" : "false") +
                 ",\"enabled\":" + ((shoulder ? s.GravelShoulderEnabled : s.RoadGravelEnabled) ? "true" : "false") +
                 ",\"detail\":" + (shoulder ? s.GravelShoulderDetail : s.RoadGravelDetail) +
                 ",\"uv\":" + (shoulder ? s.GravelShoulderUvSizePercent : s.RoadGravelUvSizePercent) +
@@ -427,7 +427,7 @@ namespace Advanced_Graphics
                     case "offsetY": s.GravelShoulderUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
                     case "rotation": s.GravelShoulderUvRotation = Clamp(value, 0, 360); break;
                     case "enabled": s.GravelShoulderEnabled = value != 0; break;
-                    case "uv": s.GravelShoulderUvSizePercent = Clamp(value, 50, Setting.MaxTextureUvSize); break;
+                    case "uv": s.GravelShoulderUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
                     case "depth": s.GravelShoulderDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                     default: return;
                 }
@@ -438,7 +438,7 @@ namespace Advanced_Graphics
                 {
                     case "enabled": s.RoadGravelEnabled = value != 0; break;
                     case "detail": s.RoadGravelDetail = Clamp(value, 0, 2); break;
-                    case "uv": s.RoadGravelUvSizePercent = Clamp(value, 50, Setting.MaxTextureUvSize); break;
+                    case "uv": s.RoadGravelUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
                     case "depth": s.RoadGravelDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                     case "offsetX": s.RoadGravelUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
                     case "offsetY": s.RoadGravelUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
@@ -465,7 +465,7 @@ namespace Advanced_Graphics
             {
                 case "enabled": s.RailGravelEnabled = value != 0; break;
                 case "detail": s.RailGravelDetail = Clamp(value, 0, 2); break;
-                case "uv": s.RailGravelUvSizePercent = Clamp(value, 50, Setting.MaxTextureUvSize); break;
+                case "uv": s.RailGravelUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
                 case "depth": s.RailGravelDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                 case "offsetX": s.RailGravelUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
                 case "offsetY": s.RailGravelUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
@@ -510,7 +510,7 @@ namespace Advanced_Graphics
             {
                 case "enabled": s.GrassEnabled = value != 0; break;
                 case "detail": s.GrassDetail = Clamp(value, 0, 2); break;
-                case "uv": s.GrassUvSizePercent = Clamp(value, 50, Setting.MaxTextureUvSize); break;
+                case "uv": s.GrassUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
                 case "depth": s.GrassDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                 case "offsetX": s.GrassUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
                 case "offsetY": s.GrassUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
@@ -644,7 +644,7 @@ namespace Advanced_Graphics
                     {
                         case "enabled": s.AlleySidewalkEnabled = value != 0; break;
                         case "detail": s.AlleySidewalkDetail = Clamp(value, 0, 2); break;
-                        case "uv": s.AlleySidewalkUvSizePercent = Clamp(value, 50, Setting.MaxTextureUvSize); break;
+                        case "uv": s.AlleySidewalkUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
                         case "depth": s.AlleySidewalkDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                         case "offsetX": s.AlleySidewalkUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
                         case "offsetY": s.AlleySidewalkUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
@@ -698,7 +698,7 @@ namespace Advanced_Graphics
             {
                 case "enabled": s.RoadAsphaltEnabled = value != 0; break;
                 case "detail": s.RoadAsphaltDetail = Clamp(value, 0, 2); break;
-                case "uv": s.RoadUvSizePercent = Clamp(value, 50, Setting.MaxTextureUvSize); break;
+                case "uv": s.RoadUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
                 case "depth": s.RoadDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                 case "offsetX": s.RoadUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
                 case "offsetY": s.RoadUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;

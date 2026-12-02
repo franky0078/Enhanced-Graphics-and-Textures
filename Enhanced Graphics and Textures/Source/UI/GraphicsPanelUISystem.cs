@@ -99,6 +99,10 @@ namespace Advanced_Graphics
                 {
                     foreach (var name in WearKeys) ResetValue(s, name);
                 }
+                else if (input == "gravelWear")
+                {
+                    foreach (var name in GravelWearKeys) ResetValue(s, name);
+                }
                 else if (input == "crack" || input == "pothole" || input == "patch")
                 {
                     // Reset one kind of damage.
@@ -127,6 +131,12 @@ namespace Advanced_Graphics
                     case "WearDepth": s.WearDepth = ClampInt(value, 0, 1000); break;
                     case "WearGloss": s.WearGloss = ClampInt(value, -1, 100); break;
                     case "WearColor": s.WearColor = ClampInt(value, 0, 16777215); s.WearColorSelected = true; break;
+                    case "GravelWearEnabled": s.GravelWearEnabled = value != 0; break;
+                    case "GravelWearHidden": s.GravelWearHidden = value != 0; break;
+                    case "GravelWearOpacity": s.GravelWearOpacity = ClampInt(value, 0, 300); break;
+                    case "GravelWearDepth": s.GravelWearDepth = ClampInt(value, 0, 1000); break;
+                    case "GravelWearGloss": s.GravelWearGloss = ClampInt(value, -1, 100); break;
+                    case "GravelWearColor": s.GravelWearColor = ClampInt(value, 0, 16777215); s.GravelWearColorSelected = true; break;
                     case "WearCracks": s.WearCracks = ClampInt(value, 0, 600); break;
                     case "WearCrackSize": s.WearCrackSize = ClampInt(value, 25, 400); break;
                     case "WearPotholes": s.WearPotholes = ClampInt(value, 0, 300); break;
@@ -196,6 +206,8 @@ namespace Advanced_Graphics
         // The road wear tab lives in the texture editor and has its own reset buttons.
         private static readonly string[] WearKeys = {
             "WearEnabled", "WearHidden", "WearOpacity", "WearDepth", "WearGloss", "WearColor" };
+        private static readonly string[] GravelWearKeys = {
+            "GravelWearEnabled", "GravelWearHidden", "GravelWearOpacity", "GravelWearDepth", "GravelWearGloss", "GravelWearColor" };
         private static readonly string[] DamageKeys = {
             "WearCrackColor", "WearPotholeColor", "WearPatchColor", "WearCracks", "WearPotholes", "WearPatches",
             "WearCrackSize", "WearCrackStart", "WearCrackOpacity", "WearCrackDepth", "WearCrackGloss", "WearCrackAngle", "WearCrackSpread", "WearCrackRandom",
@@ -227,6 +239,12 @@ namespace Advanced_Graphics
                 case "WearDepth": s.WearDepth = 100; break;
                 case "WearGloss": s.WearGloss = -1; break;
                 case "WearColor": s.WearColor = 16777215; s.WearColorSelected = false; break;
+                case "GravelWearEnabled": s.GravelWearEnabled = false; break;
+                case "GravelWearHidden": s.GravelWearHidden = false; break;
+                case "GravelWearOpacity": s.GravelWearOpacity = 100; break;
+                case "GravelWearDepth": s.GravelWearDepth = 100; break;
+                case "GravelWearGloss": s.GravelWearGloss = -1; break;
+                case "GravelWearColor": s.GravelWearColor = 16777215; s.GravelWearColorSelected = false; break;
                 case "WearCracks": s.WearCracks = 0; break;
                 case "WearCrackSize": s.WearCrackSize = 100; break;
                 case "WearPotholes": s.WearPotholes = 0; break;
@@ -317,6 +335,13 @@ namespace Advanced_Graphics
             Add(json, "WearGloss", s.WearGloss);
             Add(json, "WearMatches", Mod.RoadWear?.MatchCount ?? -1);
             Add(json, "WearColor", s.WearColor);
+            Add(json, "GravelWearEnabled", s.GravelWearEnabled ? 1 : 0);
+            Add(json, "GravelWearHidden", s.GravelWearHidden ? 1 : 0);
+            Add(json, "GravelWearOpacity", s.GravelWearOpacity);
+            Add(json, "GravelWearDepth", s.GravelWearDepth);
+            Add(json, "GravelWearGloss", s.GravelWearGloss);
+            Add(json, "GravelWearColor", s.GravelWearColor);
+            Add(json, "GravelWearMatches", Mod.RoadWear?.GravelMatchCount ?? -1);
             Add(json, "WearCracks", s.WearCracks);
             Add(json, "WearCrackSize", s.WearCrackSize);
             Add(json, "WearPotholes", s.WearPotholes);

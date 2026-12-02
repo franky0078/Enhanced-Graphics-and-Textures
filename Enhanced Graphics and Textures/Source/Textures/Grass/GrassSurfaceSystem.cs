@@ -18,7 +18,7 @@ namespace Advanced_Graphics
 
         protected override bool MatchesShader(Material material) => material.shader != null &&
             material.shader.name == "BH/NetCompositionMeshLitShader" &&
-            material.name.StartsWith("Batch (RoadGrass_", StringComparison.Ordinal);
+            SurfaceNames.StartsWithAny(material.name, SurfaceNames.GrassMaterial);
 
         protected override bool TryGetOriginal(Material material, out string colorSlot, out string normalSlot,
             out Texture color, out Texture normal)
@@ -28,15 +28,13 @@ namespace Advanced_Graphics
             color = material.HasProperty(colorSlot) ? material.GetTexture(colorSlot) : null;
             normal = material.HasProperty(normalSlot) ? material.GetTexture(normalSlot) : null;
             bool matched = color != null && normal != null &&
-                color.name.StartsWith("Grass01_BaseColor", StringComparison.Ordinal) &&
-                normal.name.StartsWith("Grass01_Normal", StringComparison.Ordinal);
+                SurfaceNames.IsGrassColor(color.name) && SurfaceNames.IsGrassNormal(normal.name);
             if (matched && m_OriginalNormal == null) m_OriginalNormal = normal;
             return matched;
         }
 
         protected override Texture2D GenerateNeutralAsphalt()
         {
-            // Periodic low-frequency variation and fine blades avoid large color patches.
             const int size = 1024;
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
@@ -66,7 +64,6 @@ namespace Advanced_Graphics
 
         protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask)
         {
-            // Original mode preserves the game's authored grass relief, including at depth 0.
             if (CurrentLevel != 0) return base.BuildSurfaceNormal(color, depth, uvSize, crackMask);
             if (m_DecodedNormal == null && m_OriginalNormal != null)
             {
@@ -111,7 +108,6 @@ namespace Advanced_Graphics
 
         protected override void EncodeNormalPixels(Color32[] pixels)
         {
-            // Same packed AG layout used by the existing NetComposition gravel worker.
             for (int i = 0; i < pixels.Length; i++)
             {
                 var p = pixels[i];

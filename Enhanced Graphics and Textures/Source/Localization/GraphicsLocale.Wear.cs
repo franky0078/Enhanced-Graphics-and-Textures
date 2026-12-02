@@ -35,5 +35,29 @@ namespace Advanced_Graphics
             string[] singles = { "WearData", "WearOver50", "WearLanes", "WearDamageOn", "WearDamageOff", "WearDamageHint", "ResetWear", "WearColorTitle", "WearLayoutTest", "TipWearLayoutTest", "WearCrackGroup", "WearPotholeGroup", "WearPatchGroup", "WearShortAmount", "WearShortSize", "WearShortStart", "WearShortOpacity", "WearShortDepth", "WearShortAngle", "WearShortSpread", "WearShortRandom", "WearShortColor", "TipWearColor", "TipWearDamageColor", "ResetCrack", "ResetPothole", "ResetPatch", "WearShortGloss" };
             for (int i = 0; i < singles.Length; i++) entries[ui + singles[i]] = t[pairs.Length * 2 + i];
         }
+
+        // Gravel road lanes section in the road wear tab (all languages).
+        private void AddGravelWearEntries(Dictionary<string, string> entries)
+        {
+            string[] t;
+            switch (m_Language)
+            {
+                case "de": t = new[] { "Schotter-Fahrspuren", "Erkannte Schotter-Fahrspur-Materialien", "Schotter-Fahrspuren ausblenden", "Farbe der Schotter-Fahrspuren", "Schotter-Fahrspuren zurücksetzen" }; break;
+                case "es": t = new[] { "Carriles de grava", "Materiales de carriles de grava detectados", "Ocultar carriles de grava", "Color de los carriles de grava", "Restablecer carriles de grava" }; break;
+                case "fr": t = new[] { "Voies en gravier", "Matériaux de voies en gravier détectés", "Masquer les voies en gravier", "Couleur des voies en gravier", "Réinitialiser les voies en gravier" }; break;
+                case "it": t = new[] { "Corsie in ghiaia", "Materiali delle corsie in ghiaia rilevati", "Nascondi corsie in ghiaia", "Colore delle corsie in ghiaia", "Ripristina corsie in ghiaia" }; break;
+                case "pl": t = new[] { "Pasy żwirowe", "Wykryte materiały pasów żwirowych", "Ukryj pasy żwirowe", "Kolor pasów żwirowych", "Resetuj pasy żwirowe" }; break;
+                case "ru": t = new[] { "Гравийные полосы", "Найдено материалов гравийных полос", "Скрыть гравийные полосы", "Цвет гравийных полос", "Сбросить гравийные полосы" }; break;
+                case "pt-BR": t = new[] { "Faixas de cascalho", "Materiais de faixas de cascalho encontrados", "Ocultar faixas de cascalho", "Cor das faixas de cascalho", "Redefinir faixas de cascalho" }; break;
+                case "ja": t = new[] { "砂利道の車線", "検出された砂利車線のマテリアル", "砂利道の車線を隠す", "砂利車線の色", "砂利道の車線をリセット" }; break;
+                case "ko": t = new[] { "자갈길 차선", "감지된 자갈 차선 머티리얼", "자갈길 차선 숨기기", "자갈 차선 색상", "자갈길 차선 초기화" }; break;
+                case "zh-HANS": t = new[] { "碎石路车道", "已匹配的碎石车道材质", "隐藏碎石路车道", "碎石车道颜色", "重置碎石路车道" }; break;
+                case "zh-HANT": t = new[] { "碎石路車道", "已匹配的碎石車道材質", "隱藏碎石路車道", "碎石車道顏色", "重置碎石路車道" }; break;
+                default: t = new[] { "Gravel road lanes", "Matched gravel lane materials", "Hide gravel road lanes", "Gravel lane colour", "Reset gravel road lanes" }; break;
+            }
+            const string ui = "AdvancedGraphics.UI.Graphics.";
+            string[] keys = { "GravelWear", "GravelWearMaterials", "GravelWearHidden", "GravelWearColor", "ResetGravelWear" };
+            for (int i = 0; i < keys.Length; i++) entries[ui + keys[i]] = t[i];
+        }
     }
 }

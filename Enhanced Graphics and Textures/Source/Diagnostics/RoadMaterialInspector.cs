@@ -160,6 +160,7 @@ namespace Advanced_Graphics
                 var signature = shader + " | " + name + " | " + detail;
                 if (roadShaderProperties == null &&
                     (detail.ToString().IndexOf("RoadEUWorldspace_BaseColor_", StringComparison.Ordinal) >= 0 ||
+                     detail.ToString().IndexOf("Asphalt_WorldspaceBaseColor_", StringComparison.Ordinal) >= 0 ||
                      detail.ToString().IndexOf("Advanced Graphics Road Asphalt Color", StringComparison.Ordinal) >= 0))
                 {
                     var names = new List<string>();

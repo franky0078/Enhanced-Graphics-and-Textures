@@ -12,8 +12,6 @@ namespace Advanced_Graphics
         private const string ShaderName = "BH/NetCompositionMeshLitShader";
         private const string ColorSlot = "_BaseColorMap";
         private const string NormalSlot = "_NormalMap";
-        private const string ColorPrefix = "RoadEU_BaseColor_";
-        private const string NormalPrefix = "RoadEU_Normal_";
         private const string AlleyColorPrefix = "ParkingLane7_BaseColor_";
         private const string AlleyNormalPrefix = "ParkingLane7_Normal_";
         private const int X0 = 318, X1 = 759, Y0 = 0, Y1 = 2048;
@@ -84,7 +82,7 @@ namespace Advanced_Graphics
                 if (color != null && (IsAlleyAtlas
                     ? material.name != null && material.name.StartsWith("Batch (", StringComparison.Ordinal) &&
                         color.name.StartsWith(AlleyColorPrefix, StringComparison.Ordinal)
-                    : color.name.StartsWith(ColorPrefix, StringComparison.Ordinal))) return color;
+                    : SurfaceNames.StartsWithAny(color.name, SurfaceNames.RoadAtlasColor))) return color;
             }
             return null;
         }
@@ -178,7 +176,7 @@ namespace Advanced_Graphics
                         bool alleyShoulder = material.name != null &&
                             material.name.StartsWith("Batch (", StringComparison.Ordinal) &&
                             baseColor.name.StartsWith(AlleyColorPrefix, StringComparison.Ordinal);
-                        bool roadEndAtlas = baseColor.name.StartsWith(ColorPrefix, StringComparison.Ordinal) ||
+                        bool roadEndAtlas = SurfaceNames.StartsWithAny(baseColor.name, SurfaceNames.RoadAtlasColor) ||
                             (IsAlleyAtlas && Mod.SidewalkAtlas?.OwnsAppliedAtlas(baseColor, false) == true);
                         if (IsAlleyAtlas ? !(alleyShoulder || roadEndAtlas) : !roadEndAtlas) continue;
                         Texture baseNormal = material.HasProperty(NormalSlot) ? material.GetTexture(NormalSlot) : null;
@@ -187,8 +185,9 @@ namespace Advanced_Graphics
                             Color = baseColor,
                             AlleyShoulder = alleyShoulder,
                             VirtualTexturing = material.IsKeywordEnabled("ENABLE_VT"),
-                            Normal = baseNormal != null && (baseNormal.name.StartsWith(
-                                alleyShoulder ? AlleyNormalPrefix : NormalPrefix, StringComparison.Ordinal) ||
+                            Normal = baseNormal != null && ((alleyShoulder
+                                ? baseNormal.name.StartsWith(AlleyNormalPrefix, StringComparison.Ordinal)
+                                : SurfaceNames.StartsWithAny(baseNormal.name, SurfaceNames.RoadAtlasNormal)) ||
                                 (IsAlleyAtlas && Mod.SidewalkAtlas?.OwnsAppliedAtlas(baseNormal, true) == true))
                                 ? baseNormal : null
                         };
