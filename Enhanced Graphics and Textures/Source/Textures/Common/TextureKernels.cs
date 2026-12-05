@@ -7,6 +7,32 @@ using UnityEngine;
 
 namespace Advanced_Graphics
 {
+    [BurstCompile]
+    internal struct CrackReliefRowsJob : IJobParallelFor
+    {
+        [NativeDisableParallelForRestriction] public NativeArray<Color32> Pixels;
+        [ReadOnly] public NativeArray<byte> Mask;
+        public int Width, Height;
+        public float Strength;
+
+        public void Execute(int y)
+        {
+            int width = Width, height = Height;
+            int row = y * width, up = ((y + 1) % height) * width, down = ((y + height - 1) % height) * width;
+            for (int x = 0; x < width; x++)
+            {
+                int i = row + x;
+                var p = Pixels[i];
+                float z = math.max(0.001f, p.b / 127.5f - 1f);
+                float dx = (Mask[row + (x + 1) % width] - Mask[row + (x + width - 1) % width]) * Strength;
+                float dy = (Mask[up + x] - Mask[down + x]) * Strength;
+                var n = math.normalize(new float3((p.r / 127.5f - 1f) / z + dx, (p.g / 127.5f - 1f) / z + dy, 1f));
+                Pixels[i] = new Color32((byte)math.clamp((n.x + 1f) * 127.5f, 0f, 255f),
+                    (byte)math.clamp((n.y + 1f) * 127.5f, 0f, 255f), (byte)math.clamp((n.z + 1f) * 127.5f, 0f, 255f), 255);
+            }
+        }
+    }
+
     // RoadSurfaceSystemBase.Transform: UV size, offset, rotation, seam blending, normal strength.
     [BurstCompile]
     internal struct TransformRowsJob : IJobParallelFor

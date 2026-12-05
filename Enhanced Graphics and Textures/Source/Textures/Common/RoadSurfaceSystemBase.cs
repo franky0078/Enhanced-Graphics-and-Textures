@@ -74,6 +74,16 @@ namespace Advanced_Graphics
         private readonly MaterialScanGate m_ScanGate = new MaterialScanGate();
         private bool m_Dirty;
         private bool m_TextureDirty;
+        // Full rebuilds run over two frames.
+        private sealed class StagedBuild
+        {
+            internal Texture2D Color, Source;
+            internal byte[] CrackMask;
+            internal TexturePerformance.Timer Timer;
+            internal int Version;
+        }
+        private StagedBuild m_Staged;
+        private int m_TextureVersion;
         private bool m_NormalOnly;
         private Color32[] m_ColorBeforeFilter;
         private bool m_FilterOnly;
@@ -107,6 +117,7 @@ namespace Advanced_Graphics
             m_FilterOnly = false;
             m_ColorBeforeFilter = null;
             m_TextureDirty = true;
+            m_TextureVersion++;
             m_Dirty = true;
         }
 
@@ -124,6 +135,7 @@ namespace Advanced_Graphics
             {
                 m_CustomCracks = customCracks;
                 m_TextureDirty = true;
+                m_TextureVersion++;
                 m_NormalOnly = false;
                 m_Dirty = true;
             }
@@ -178,6 +190,7 @@ namespace Advanced_Graphics
                 m_CrackWidth != crackWidth || m_CrackOpacity != crackOpacity || m_CrackRandomness != crackRandomness)
             {
                 m_TextureDirty = true;
+                m_TextureVersion++;
                 m_NormalOnly = depthOnly && !filterOnly;
                 m_FilterOnly = filterOnly;
             }
@@ -225,7 +238,7 @@ namespace Advanced_Graphics
 
             try
             {
-                if (m_TextureDirty) BuildTextures();
+                if (m_TextureDirty && !BuildTextures()) return;
                 if (m_Color == null || (ShouldBuildSurfaceNormal && m_Normal == null))
                 {
                     m_TextureDirty = true;
@@ -306,8 +319,13 @@ namespace Advanced_Graphics
             }
         }
 
-        private void BuildTextures()
+        private bool BuildTextures()
         {
+            if (m_Staged != null)
+            {
+                if (m_Staged.Version == m_TextureVersion) return FinishStagedBuild();
+                DiscardStaged();
+            }
             var timer = TexturePerformance.StartTimer(SurfaceName);
             m_ColorBeforeCracks = m_StampedCrackNormals = null;
             if (m_FilterOnly && m_Color != null && m_ColorBeforeFilter != null)
@@ -323,7 +341,7 @@ namespace Advanced_Graphics
                     m_Color = filtered;
                     timer.Mark("filter+upload");
                     timer.Log("filter only, " + filtered.width + "px");
-                    return;
+                    return true;
                 }
             }
             m_FilterOnly = false;
@@ -337,7 +355,7 @@ namespace Advanced_Graphics
                 m_NormalOnly = false;
                 timer.Mark("normal");
                 timer.Log("depth only");
-                return;
+                return true;
             }
 
             var sourceColor = CacheSourceColor && m_CachedSourceLevel == m_Level ? m_CachedSourceColor : null;
@@ -349,10 +367,9 @@ namespace Advanced_Graphics
             {
                 RestoreMaterials();
                 DestroyTextures();
-                return;
+                return true;
             }
-            Texture2D color = null, normal = null;
-            Color32[] beforeFilter = null;
+            Texture2D color = null;
             if (CacheSourceColor && m_CachedSourceColor != sourceColor)
             {
                 ClearSourceCache();
@@ -367,6 +384,40 @@ namespace Advanced_Graphics
                 PostprocessSurfaceColor(color, sourceColor);
                 byte[] crackMask = m_CrackCount > 0 && m_CrackOpacity > 0 ? AddCrackOverlay(color) : null;
                 if (crackMask != null) timer.Mark("cracks");
+                m_Staged = new StagedBuild { Color = color, Source = CacheSourceColor ? null : sourceColor, CrackMask = crackMask,
+                    Timer = timer, Version = m_TextureVersion };
+                return false;
+            }
+            catch
+            {
+                if (color != null) UnityEngine.Object.Destroy(color);
+                m_ColorBeforeCracks = m_StampedCrackNormals = null;
+                if (!CacheSourceColor && sourceColor != null) UnityEngine.Object.Destroy(sourceColor);
+                throw;
+            }
+        }
+
+        private void DiscardStaged()
+        {
+            var staged = m_Staged;
+            m_Staged = null;
+            if (staged == null) return;
+            if (staged.Color != null) UnityEngine.Object.Destroy(staged.Color);
+            if (staged.Source != null) UnityEngine.Object.Destroy(staged.Source);
+            m_ColorBeforeCracks = m_StampedCrackNormals = null;
+        }
+
+        private bool FinishStagedBuild()
+        {
+            var staged = m_Staged;
+            m_Staged = null;
+            var timer = staged.Timer;
+            var color = staged.Color;
+            var crackMask = staged.CrackMask;
+            Texture2D normal = null;
+            Color32[] beforeFilter = null;
+            try
+            {
                 if (ShouldBuildSurfaceNormal)
                 {
                     normal = BuildSelectedNormal(color, m_Depth, m_UvSize, crackMask);
@@ -393,7 +444,7 @@ namespace Advanced_Graphics
             finally
             {
                 m_ColorBeforeCracks = m_StampedCrackNormals = null;
-                if (!CacheSourceColor && sourceColor != null) UnityEngine.Object.Destroy(sourceColor);
+                if (staged.Source != null) UnityEngine.Object.Destroy(staged.Source);
             }
 
             RestoreMaterials();
@@ -401,7 +452,8 @@ namespace Advanced_Graphics
             m_Color = color;
             m_Normal = normal;
             m_ColorBeforeFilter = beforeFilter;
-            timer.Log(color.width + "px");
+            timer.Log(color.width + "px, two frames");
+            return true;
         }
 
         private Texture2D BuildFilteredColor()
@@ -652,7 +704,7 @@ namespace Advanced_Graphics
                     {
                         Pixels = pixels.Pixels,
                         Mask = nativeMask,
-                        Strength = m_CrackOpacity / 100f
+                        Strength = GetType() == typeof(RoadAsphaltSystem) ? RoadCrackStrength(m_CrackOpacity) : m_CrackOpacity / 100f
                     }, CrackShadeBlocksJob.Blocks(pixels.Length));
                     nativeMask.CopyTo(mask);
                 }
@@ -663,6 +715,8 @@ namespace Advanced_Graphics
             }
             finally { pixels.Dispose(); }
         }
+
+        private static float RoadCrackStrength(int opacity) => 1.5f * Mathf.Pow(opacity / 600f, 1.5f);
 
         private static void PaintCrack(byte[] mask, int size, float x0, float y0, float x1, float y1, float radius)
         {
@@ -864,6 +918,7 @@ namespace Advanced_Graphics
 
         public void RestoreNow()
         {
+            DiscardStaged();
             m_NormalOnly = false;
             RestoreMaterials();
             m_Original.Clear();

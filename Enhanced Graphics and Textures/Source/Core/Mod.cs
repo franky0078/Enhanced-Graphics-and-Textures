@@ -146,6 +146,8 @@ namespace Advanced_Graphics
             localization.AddSource("zh-HANT", new GraphicsLocale(m_Setting, "zh-HANT"));
 
             AssetDatabase.global.LoadSettings(nameof(Advanced_Graphics), m_Setting, new Setting(this));
+            // Saved settings from an earlier version; a fresh install already has the new slider scales.
+            bool savedBefore = m_Setting.GraphicsSettingsVersion >= 1 || m_Setting.RoadTextureLayoutVersion >= 3;
             if (m_Setting.RoadTextureLayoutVersion < 2)
             {
                 int previous = m_Setting.RoadAsphaltDetail;
@@ -175,6 +177,12 @@ namespace Advanced_Graphics
                 if (m_Setting.TerrainTessellationLevel == 5) m_Setting.TerrainTessellationLevel = 0;
                 if (m_Setting.TerrainPatchSizeUnits == 64) m_Setting.TerrainPatchSizeUnits = 0;
                 m_Setting.GraphicsSettingsVersion = 1;
+                _ = AssetDatabase.global.SaveSettings();
+            }
+            if (m_Setting.SurfaceScaleVersion < 1)
+            {
+                if (savedBefore) m_Setting.MigrateSurfaceScales();
+                m_Setting.SurfaceScaleVersion = 1;
                 _ = AssetDatabase.global.SaveSettings();
             }
             m_Setting.AsphaltSource = Setting.RoadTextureSource.Generated;

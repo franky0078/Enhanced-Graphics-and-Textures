@@ -26,7 +26,7 @@ namespace Advanced_Graphics
         internal static bool KeepAtlasReadable = true;
         internal static bool ReuseTextures = true;
         internal static bool BurstMipmaps = true;
-        internal static bool LogTimings = false;
+        internal static bool LogTimings => Mod.DebugTimingLog;
 
         private static bool s_BurstFailed, s_BurstProbed;
 

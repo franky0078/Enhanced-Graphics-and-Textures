@@ -30,7 +30,7 @@ namespace Advanced_Graphics
             if ((piece.m_PieceFlags & skipFlags) != 0 ||
                 (piece.m_SectionFlags & NetSectionFlags.Median) != 0) return false;
             if (!m_Prefabs.TryGetPrefab<PrefabBase>(source, out var prefab) || prefab == null) return false;
-            if (nameFilter && !(s_ParkingMode ? IsParkingAtlasPiece(prefab.name) : IsRoadAtlasPiece(prefab.name))) return false;
+            if (nameFilter && !(s_ParkingMode ? IsParkingNodePiece(prefab.name) : IsRoadAtlasPiece(prefab.name))) return false;
             if (!EntityManager.HasBuffer<MeshVertex>(source) || !EntityManager.HasBuffer<MeshNormal>(source) ||
                 !EntityManager.HasBuffer<MeshTangent>(source) || !EntityManager.HasBuffer<MeshUV0>(source) ||
                 !EntityManager.HasBuffer<MeshIndex>(source) || !EntityManager.HasBuffer<MeshMaterial>(source) ||
@@ -175,7 +175,7 @@ namespace Advanced_Graphics
                         }
                         continue;
                     }
-                    if (frame != null && valid && s_ParkingMode &&
+                    if (frame != null && valid && s_ParkingMode && !s_ParkingOnRoad &&
                         IsParkingAsphaltTop(positions[a].m_Vertex, positions[b].m_Vertex, positions[c].m_Vertex, uvs[a].m_Uv, uvs[b].m_Uv, uvs[c].m_Uv))
                     {
                         asphalt.Add(a); asphalt.Add(b); asphalt.Add(c);

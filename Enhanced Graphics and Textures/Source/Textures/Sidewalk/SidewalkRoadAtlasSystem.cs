@@ -42,7 +42,12 @@ namespace Advanced_Graphics
         private int CurrentShiftV => UsesSidewalkShift ? Mod.ActiveSetting?.SidewalkShiftV ?? 0 : 0;
         private int m_CurbRevision;
         private int m_Frames;
+        private readonly Dictionary<(Texture, Texture), Texture2D> m_KeptNormals = new Dictionary<(Texture, Texture), Texture2D>();
+        private bool m_ChangeWaited;
+        private bool m_AtlasResume;
         private bool m_RoadEuAtlasChanged;
+        private readonly List<(Texture2D Texture, bool Linear)> m_RetiredAtlases = new List<(Texture2D Texture, bool Linear)>();
+        private readonly HashSet<Texture> m_RetiredSet = new HashSet<Texture>();
 
         internal bool IsEnabled => m_Enabled;
         internal void NotifyRoadEuAtlasChanged() => m_RoadEuAtlasChanged = true;
@@ -116,9 +121,13 @@ namespace Advanced_Graphics
             bool tileChanged = curbChanged || m_SourceColor != color || m_SourceNormal != normal ||
                 m_BuiltShiftU != CurrentShiftU || m_BuiltShiftV != CurrentShiftV;
             bool roadEuChanged = IsAlleyAtlas && m_RoadEuAtlasChanged;
-            if (!m_Dirty && !tileChanged && !scaleChanged && !roadEuChanged && ++m_Frames < 120) return;
+            if (tileChanged && !m_ChangeWaited) { m_ChangeWaited = true; return; }
+            m_ChangeWaited = false;
+            bool resume = m_AtlasResume;
+            m_AtlasResume = false;
+            if (!m_Dirty && !tileChanged && !scaleChanged && !roadEuChanged && !resume && ++m_Frames < 120) return;
             m_Frames = 0;
-            if (!ShouldRunPass(m_Dirty || tileChanged || scaleChanged || roadEuChanged)) return;
+            if (!ShouldRunPass(m_Dirty || tileChanged || scaleChanged || roadEuChanged || resume)) return;
             m_Dirty = false;
             m_RoadEuAtlasChanged = false;
             m_CurbRevision = CurbTexture.Revision;
@@ -146,7 +155,18 @@ namespace Advanced_Graphics
                     m_BuiltDiagnostic != m_Diagnostic || m_BuiltCustom != customTexture ||
                     m_BuiltShiftU != shiftU || m_BuiltShiftV != shiftV || roadEuChanged)
                 {
-                    RestoreNow(false);
+                    // The old colour may already be destroyed; Unity's != null would read it as never set.
+                    bool hadSource = !ReferenceEquals(m_SourceColor, null);
+                    bool colorOnly = m_NormalCopies.Count > 0 && hadSource && m_SourceNormal == normal && !curbChanged &&
+                        m_BuiltDiagnostic == m_Diagnostic && m_BuiltCustom == customTexture &&
+                        m_BuiltShiftU == shiftU && m_BuiltShiftV == shiftV && !roadEuChanged;
+                    bool soft = hadSource && m_BuiltDiagnostic == m_Diagnostic && !roadEuChanged;
+                    if (TexturePerformance.LogTimings)
+                        Mod.LogLater("[Timing] " + SurfaceLabel + " atlas refresh: colour only " + colorOnly + ", soft " + soft + " (normal source same " + (m_SourceNormal == normal) +
+                            ", curb changed " + curbChanged + ", shift same " + (m_BuiltShiftU == shiftU && m_BuiltShiftV == shiftV) + ", source set " + hadSource +
+                            ", custom same " + (m_BuiltCustom == customTexture) + ", diagnostic same " + (m_BuiltDiagnostic == m_Diagnostic) + ", " + m_NormalCopies.Count + " normal atlases).");
+                    if (soft) RetireAtlases(colorOnly);
+                    else RestoreNow(false, colorOnly);
                     m_BuiltShiftU = shiftU;
                     m_BuiltShiftV = shiftV;
                     m_SourceColor = color;
@@ -159,6 +179,7 @@ namespace Advanced_Graphics
                 int added = 0;
                 int applied = 0;
                 int virtualMaterials = 0;
+                bool built = false;
                 m_AlleyCurrentMaterialSources.Clear();
                 foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
                 {
@@ -202,21 +223,30 @@ namespace Advanced_Graphics
                         colorCopy = BuildAtlas(original.Color, color, false, m_Diagnostic, customTexture,
                             original.AlleyShoulder, original.Color);
                         m_ColorCopies.Add(original.Color, colorCopy);
+                        built = true;
                     }
                     Texture2D normalCopy = null;
                     if (!m_Diagnostic && (normal != null || (curb && CurbTexture.NeedsNormal)) && original.Normal != null)
                     {
                         if (!m_NormalCopies.TryGetValue((original.Normal, original.Color), out normalCopy))
                         {
-                            normalCopy = BuildAtlas(original.Normal, normal, true, false, customTexture,
-                                original.AlleyShoulder, original.Color);
+                            if (m_KeptNormals.TryGetValue((original.Normal, original.Color), out normalCopy))
+                                m_KeptNormals.Remove((original.Normal, original.Color));
+                            else
+                            {
+                                if (built) { m_AtlasResume = true; break; }
+                                normalCopy = BuildAtlas(original.Normal, normal, true, false, customTexture,
+                                    original.AlleyShoulder, original.Color);
+                                built = true;
+                            }
                             m_NormalCopies.Add((original.Normal, original.Color), normalCopy);
                         }
                     }
                     var currentColor = material.GetTexture(ColorSlot);
-                    if (currentColor != original.Color && currentColor != colorCopy) continue;
-                    if (normalCopy != null && material.GetTexture(NormalSlot) != original.Normal &&
-                        material.GetTexture(NormalSlot) != normalCopy) continue;
+                    if (currentColor != original.Color && currentColor != colorCopy && !m_RetiredSet.Contains(currentColor)) continue;
+                    var currentNormal = normalCopy != null ? material.GetTexture(NormalSlot) : null;
+                    if (normalCopy != null && currentNormal != original.Normal && currentNormal != normalCopy &&
+                        !m_RetiredSet.Contains(currentNormal)) continue;
                     if (IsAlleyAtlas)
                     {
                         PrepareIsolatedAlleyMaterial(material, colorCopy, normalCopy, original.VirtualTexturing);
@@ -228,8 +258,11 @@ namespace Advanced_Graphics
                     if (original.VirtualTexturing) { material.DisableKeyword("ENABLE_VT"); virtualMaterials++; }
                     applied++;
                 }
+                if (m_AtlasResume) return;
+                ReleaseKeptNormals();
                 if (IsAlleyAtlas) applied = ApplyIsolatedAlleyBatches();
                 else if (EndcapScaleActive) ApplyIsolatedAlleyBatches(nodesOnly: true);
+                ReleaseRetiredAtlases();
                 string region = m_Diagnostic ? "color regions red/yellow/blue/cyan/magenta/green"
                     : (IsAlleyAtlas ? "ParkingLane7 atlas on isolated Alley batches" : "sidewalk region x=318..758");
                 if (added > 0) NotifyAlleyAtlas();
@@ -413,30 +446,71 @@ namespace Advanced_Graphics
             finally { UnityEngine.Object.Destroy(copy); }
         }
 
-        public void RestoreNow(bool releaseSources = true)
+        private void ReleaseKeptNormals()
+        {
+            foreach (var copy in m_KeptNormals.Values) TexturePool.Release(copy, true);
+            m_KeptNormals.Clear();
+        }
+
+        // Texture-only change: materials keep the old atlases until the new ones are set.
+        private void RetireAtlases(bool keepNormals)
+        {
+            ReleaseKeptNormals();
+            foreach (var copy in m_ColorCopies.Values) Retire(copy, false);
+            m_ColorCopies.Clear();
+            if (!keepNormals)
+            {
+                foreach (var copy in m_NormalCopies.Values) Retire(copy, true);
+                m_NormalCopies.Clear();
+            }
+            m_SourceColor = m_SourceNormal = null;
+            PurgeStaleReadbacks();
+            if (m_Materials.Count > 0) NotifyAlleyAtlas();
+        }
+
+        private void Retire(Texture2D texture, bool linear)
+        {
+            if (texture == null || !m_RetiredSet.Add(texture)) return;
+            m_RetiredAtlases.Add((texture, linear));
+        }
+
+        private void ReleaseRetiredAtlases()
+        {
+            foreach (var item in m_RetiredAtlases) TexturePool.Release(item.Texture, item.Linear);
+            m_RetiredAtlases.Clear();
+            m_RetiredSet.Clear();
+        }
+
+        public void RestoreNow(bool releaseSources = true, bool keepNormals = false)
         {
             bool hadMaterials = m_Materials.Count > 0;
+            ReleaseKeptNormals();
             ResetScanGate();
             RestoreIsolatedAlleyBatches();
             foreach (var pair in m_Materials)
             {
                 var material = pair.Key;
                 if (material == null) continue;
-                if (m_ColorCopies.TryGetValue(pair.Value.Color, out var colorCopy) &&
-                    material.GetTexture(ColorSlot) == colorCopy)
+                var appliedColor = material.GetTexture(ColorSlot);
+                if ((m_ColorCopies.TryGetValue(pair.Value.Color, out var colorCopy) && appliedColor == colorCopy) ||
+                    (appliedColor != null && m_RetiredSet.Contains(appliedColor)))
                 {
                     material.SetTexture(ColorSlot, pair.Value.Color);
                     if (pair.Value.VirtualTexturing) material.EnableKeyword("ENABLE_VT");
                 }
-                if (pair.Value.Normal != null && m_NormalCopies.TryGetValue((pair.Value.Normal, pair.Value.Color), out var normalCopy) &&
-                    material.GetTexture(NormalSlot) == normalCopy)
+                var appliedNormal = pair.Value.Normal != null ? material.GetTexture(NormalSlot) : null;
+                if (pair.Value.Normal != null && ((m_NormalCopies.TryGetValue((pair.Value.Normal, pair.Value.Color), out var normalCopy) &&
+                    appliedNormal == normalCopy) || (appliedNormal != null && m_RetiredSet.Contains(appliedNormal))))
                     material.SetTexture(NormalSlot, pair.Value.Normal);
             }
             m_Materials.Clear();
             foreach (var copy in m_ColorCopies.Values) TexturePool.Release(copy, false);
-            foreach (var copy in m_NormalCopies.Values) TexturePool.Release(copy, true);
+            foreach (var pair in m_NormalCopies)
+                if (keepNormals) m_KeptNormals[pair.Key] = pair.Value;
+                else TexturePool.Release(pair.Value, true);
             m_ColorCopies.Clear();
             m_NormalCopies.Clear();
+            ReleaseRetiredAtlases();
             m_SourceColor = m_SourceNormal = null;
             if (releaseSources)
             {

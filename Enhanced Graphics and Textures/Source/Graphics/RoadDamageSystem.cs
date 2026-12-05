@@ -35,17 +35,18 @@ namespace Advanced_Graphics
 
         private struct Kind
         {
-            internal int Amount, Size, Start, Opacity, Depth, Angle, Spread, Random, Color, Gloss;
+            internal int Amount, Size, Start, Opacity, Depth, Angle, Spread, Random, Color, Gloss, Width;
 
-            internal static Kind Read(int amount, int maxAmount, int size, int start, int opacity, int depth, int angle, int spread, int random, int color, int gloss) => new Kind
+            internal static Kind Read(int amount, int maxAmount, int size, int start, int opacity, int depth, int maxDepth, int angle, int spread, int random, int color, int gloss, int width = 100) => new Kind
             {
                 Gloss = Mathf.Clamp(gloss, -1, 100),
+                Width = Mathf.Clamp(width, 25, 400),
                 Amount = Mathf.Clamp(amount, 0, maxAmount),
                 Size = Mathf.Clamp(size, 25, 400),
                 Start = Mathf.Clamp(start, 0, 100),
                 Color = color & 0xffffff,
                 Opacity = Mathf.Clamp(opacity, 0, 100),
-                Depth = Mathf.Clamp(depth, 0, 400),
+                Depth = Mathf.Clamp(depth, 0, maxDepth),
                 Angle = Mathf.Clamp(angle, 0, 90),
                 Spread = Mathf.Clamp(spread, 0, 100),
                 Random = Mathf.Clamp(random, 0, 100)
@@ -59,6 +60,7 @@ namespace Advanced_Graphics
         private static readonly float[] PerMetre = { 0.1f, 0.035f, 0.03f };
         private const int Levels = 4, MaxDecals = 4000, LayerMask = 7, DrawOrder = 15;
         private const float NearMargin = 80f, NearRefresh = 2f;
+        internal const int MaxCrackPatchDepth = 600;
 
         private PrefabSystem prefabSystem;
         private ToolSystem toolSystem;
@@ -80,7 +82,9 @@ namespace Advanced_Graphics
         private Painted[] waiting, current;
         private readonly int[] colored = { -1, -1, -1 }, glossed = { -2, -2, -2 };
         private float maskWrite2 = 11f, maskWrite3 = 8f;
-        private int paintedDepth = -1, wantedDepth = -1, placement, look;
+        private int paintedDepth = -1, wantedDepth = -1, placement, look, applyNext, applyFrames;
+        private long paintStart;
+        private double paintMs, applyMs;
         private readonly Kind[] kinds = new Kind[Kinds];
         private float settleAt, nextRebuild, nextTemplateSearch, nextLog;
         private int templateMisses;
@@ -146,11 +150,11 @@ namespace Advanced_Graphics
 
         private void ReadSettings(Setting s)
         {
-            kinds[Crack] = Kind.Read(s.WearCracks, 600, s.WearCrackSize, s.WearCrackStart, s.WearCrackOpacity, s.WearCrackDepth,
-                s.WearCrackAngle, s.WearCrackSpread, s.WearCrackRandom, s.WearCrackColor, s.WearCrackGloss);
-            kinds[Pothole] = Kind.Read(s.WearPotholes, 300, s.WearPotholeSize, s.WearPotholeStart, s.WearPotholeOpacity, s.WearPotholeDepth,
+            kinds[Crack] = Kind.Read(s.WearCracks, 600, s.WearCrackSize, s.WearCrackStart, s.WearCrackOpacity, s.WearCrackDepth, MaxCrackPatchDepth,
+                s.WearCrackAngle, s.WearCrackSpread, s.WearCrackRandom, s.WearCrackColor, s.WearCrackGloss, s.WearCrackWidth);
+            kinds[Pothole] = Kind.Read(s.WearPotholes, 300, s.WearPotholeSize, s.WearPotholeStart, s.WearPotholeOpacity, s.WearPotholeDepth, 400,
                 s.WearPotholeAngle, s.WearPotholeSpread, s.WearPotholeRandom, s.WearPotholeColor, s.WearPotholeGloss);
-            kinds[Patch] = Kind.Read(s.WearPatches, 300, s.WearPatchSize, s.WearPatchStart, s.WearPatchOpacity, s.WearPatchDepth,
+            kinds[Patch] = Kind.Read(s.WearPatches, 300, s.WearPatchSize, s.WearPatchStart, s.WearPatchOpacity, s.WearPatchDepth, MaxCrackPatchDepth,
                 s.WearPatchAngle, s.WearPatchSpread, s.WearPatchRandom, s.WearPatchColor, s.WearPatchGloss);
             int nextPlacement = unchecked((kinds[Crack].Placement * 7919 + kinds[Pothole].Placement) * 7919 + kinds[Patch].Placement);
             if (nextPlacement != placement)
@@ -166,7 +170,7 @@ namespace Advanced_Graphics
                 UpdateBlocks();
                 nextRebuild = 0f;
             }
-            int depth = (kinds[Crack].Depth * 1000 + kinds[Pothole].Depth) * 1000 + kinds[Patch].Depth;
+            int depth = unchecked(((kinds[Crack].Depth * 1000 + kinds[Pothole].Depth) * 1000 + kinds[Patch].Depth) * 401 + kinds[Crack].Width);
             if (depth != wantedDepth)
             {
                 wantedDepth = depth;
@@ -184,6 +188,7 @@ namespace Advanced_Graphics
                 {
                     tint.a = opacity * (level + 1) / Levels;
                     blocks[kind * Levels + level].SetColor("_BaseColor", tint);
+                    blocks[kind * Levels + level].SetFloat("_DecalMaskMapBlueScale", tint.a);
                 }
                 tint.a = opacity;
                 if (materials != null)
@@ -197,7 +202,7 @@ namespace Advanced_Graphics
 
         private void Recolor()
         {
-            if (materials == null || current == null) return;
+            if (materials == null || current == null || waiting != null) return;
             for (int kind = 0; kind < Kinds; kind++)
             {
                 if (colored[kind] != kinds[kind].Color)
@@ -209,7 +214,6 @@ namespace Advanced_Graphics
                 }
                 if (glossed[kind] != kinds[kind].Gloss)
                 {
-                    // Gloss −1: the mask is not written, the road keeps its own gloss.
                     glossed[kind] = kinds[kind].Gloss;
                     bool own = kinds[kind].Gloss >= 0;
                     for (int v = 0; v < Variants; v++)
@@ -217,13 +221,15 @@ namespace Advanced_Graphics
                         if (KindOf(v) != kind) continue;
                         materials[v].SetFloat("_DecalColorMask2", own ? maskWrite2 : 0f);
                         materials[v].SetFloat("_DecalColorMask3", own ? maskWrite3 : 0f);
-                        if (own) SetTexture(materials[v], "_MaskMap", Upload(Masked(current[v], kinds[kind].Gloss), current[v].Size, true, v + " mask"));
+                        SetTexture(materials[v], "_MaskMap", Upload(Masked(current[v], kinds[kind].Gloss), current[v].Size, true, v + " mask"));
                     }
                 }
             }
         }
 
         private float Opacity(int kind) => kinds[kind].Opacity / 100f;
+
+        private static float CrackSizeFactor(int size) => (size <= 100 ? size : 100f + (size - 100) * 2f / 3f) / 100f;
 
         private bool PrepareMaterials()
         {
@@ -233,14 +239,33 @@ namespace Advanced_Graphics
                 var task = painting;
                 painting = null;
                 if (task.IsFaulted) Mod.ErrorLater(task.Exception?.GetBaseException(), "Road damage textures could not be painted.");
-                else waiting = task.Result;
+                else
+                {
+                    waiting = task.Result;
+                    paintMs = (System.Diagnostics.Stopwatch.GetTimestamp() - paintStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                    applyNext = applyFrames = 0;
+                    applyMs = 0;
+                }
             }
-            if (waiting != null && ApplyTextures(waiting)) waiting = null;
+            if (waiting != null && ApplyTextures(waiting))
+            {
+                waiting = null;
+                Recolor();
+            }
             if (painting == null && paintedDepth != wantedDepth && UnityEngine.Time.unscaledTime >= settleAt)
             {
                 int depth = wantedDepth, crackDepth = kinds[Crack].Depth, potholeDepth = kinds[Pothole].Depth, patchDepth = kinds[Patch].Depth;
+                float crackWidth = kinds[Crack].Width / 100f;
+                var colors = new int[Kinds];
+                var glosses = new int[Kinds];
+                for (int kind = 0; kind < Kinds; kind++)
+                {
+                    colors[kind] = kinds[kind].Color;
+                    glosses[kind] = kinds[kind].Gloss;
+                }
                 paintedDepth = depth;
-                painting = Task.Run(() => PaintAll(crackDepth, potholeDepth, patchDepth));
+                paintStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                painting = Task.Run(() => PaintAll(crackDepth, potholeDepth, patchDepth, crackWidth, colors, glosses));
             }
             return materials != null;
         }
@@ -276,18 +301,48 @@ namespace Advanced_Graphics
                 }
                 UpdateBlocks();
             }
-            for (int v = 0; v < Variants; v++)
+            // Uploads spread over frames; colour and mask only when the crack width changed.
+            bool first = current == null;
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            applyFrames++;
+            while (applyNext < Variants)
             {
+                int v = applyNext++;
                 var p = painted[v];
                 SetTexture(materials[v], "_NormalMap", Upload(p.Normal, p.Size, true, v + " normal"));
+                if (first || current[v].Shape != p.Shape)
+                {
+                    bool own = p.GlossUsed >= 0;
+                    SetTexture(materials[v], "_BaseColorMap", Upload(p.ColorPixels, p.Size, false, v + " colour"));
+                    SetTexture(materials[v], "_MaskMap", Upload(p.MaskPixels, p.Size, true, v + " mask"));
+                    materials[v].SetFloat("_DecalColorMask2", own ? maskWrite2 : 0f);
+                    materials[v].SetFloat("_DecalColorMask3", own ? maskWrite3 : 0f);
+                }
+                else
+                {
+                    p.Shade = current[v].Shade;
+                    p.Alpha = current[v].Alpha;
+                }
+                p.ColorPixels = p.MaskPixels = null;
+                if (!first && (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency > 3.0) break;
             }
-            current = painted;
+            applyMs += (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (applyNext < Variants) return false;
+            bool[] reshaped = new bool[Kinds];
+            for (int v = 0; v < Variants; v++)
+                if (first || current[v].Shape != painted[v].Shape) reshaped[KindOf(v)] = true;
             for (int kind = 0; kind < Kinds; kind++)
             {
-                colored[kind] = -1;
-                glossed[kind] = -2;
+                if (!reshaped[kind]) continue;
+                int v = kind == Crack ? 0 : kind == Pothole ? CrackVariants : CrackVariants + PotholeVariants;
+                colored[kind] = painted[v].ColorUsed;
+                glossed[kind] = painted[v].GlossUsed;
             }
-            Recolor();
+            current = painted;
+            applyNext = 0;
+            if (TexturePerformance.LogTimings)
+                Mod.LogLater("[Timing] Road damage textures: paint " + paintMs.ToString("0") + " ms in the background, upload " + applyMs.ToString("0") +
+                    " ms over " + applyFrames + " frames.");
             return true;
         }
 
@@ -435,7 +490,7 @@ namespace Advanced_Graphics
                 float size, footprint;
                 if (isCrack)
                 {
-                    size = 2.4f * kind.Size / 100f * scale;
+                    size = 2.4f * CrackSizeFactor(kind.Size) * scale;
                     footprint = size * 0.44f;
                 }
                 else
@@ -513,6 +568,7 @@ namespace Advanced_Graphics
             active = false;
             painting = null;
             waiting = current = null;
+            applyNext = 0;
             for (int kind = 0; kind < Kinds; kind++)
             {
                 colored[kind] = -1;
@@ -555,6 +611,9 @@ namespace Advanced_Graphics
             material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
             material.SetFloat("colossal_DecalLayerMask", BitConverter.Int32BitsToSingle(LayerMask));
             material.SetFloat("_DrawOrder", order);
+            // Normal and gloss fade with the colour alpha.
+            if (material.HasProperty("_NormalBlendSrc")) material.SetFloat("_NormalBlendSrc", 0f);
+            if (material.HasProperty("_MaskBlendSrc")) material.SetFloat("_MaskBlendSrc", 0f);
             material.renderQueue = 2000 + order;
             material.enableInstancing = true;
             return material;

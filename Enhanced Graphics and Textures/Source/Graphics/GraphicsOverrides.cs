@@ -212,26 +212,24 @@ namespace Advanced_Graphics
             ObserveGameValues();
         }
 
-        public void SyncFromGame(Setting options)
+        public bool SyncFromGame(Setting options)
         {
-            if (options == null) return;
             Capture();
-            if (!m_Captured) return;
+            if (!m_Captured) return false;
             var graphics = SharedSettings.instance?.graphics;
             var lod = graphics?.GetQualitySetting<LevelOfDetailQualitySettings>();
             var terrain = graphics?.GetQualitySetting<TerrainQualitySettings>();
             var shadows = graphics?.GetQualitySetting<ShadowsQualitySettings>();
-            if (lod == null || terrain == null || shadows == null) return;
 
             bool changed = false;
-            if (Math.Abs(lod.levelOfDetail - m_ObservedDetail) > 0.0001f)
+            if (lod != null && Math.Abs(lod.levelOfDetail - m_ObservedDetail) > 0.0001f)
             {
                 m_BaseDetail = Math.Max(0.1f, Math.Min(1f, lod.levelOfDetail));
                 m_TouchedDetail = false;
                 options.GlobalDetailScalePercent = 100;
                 changed = true;
             }
-            if (lod.meshMemoryBudget != m_ObservedCache)
+            if (lod != null && lod.meshMemoryBudget != m_ObservedCache)
             {
                 m_BaseCache = lod.meshMemoryBudget;
                 m_TouchedCache = false;
@@ -239,21 +237,21 @@ namespace Advanced_Graphics
                 changed = true;
             }
             // Changed in the game's menu: the mod follows the game again (0 = game value).
-            if (terrain.finalTessellation != m_ObservedTessellation)
+            if (terrain != null && terrain.finalTessellation != m_ObservedTessellation)
             {
                 m_BaseTessellation = terrain.finalTessellation;
                 m_TouchedTessellation = false;
                 options.TerrainTessellationLevel = 0;
                 changed = true;
             }
-            if (terrain.targetPatchSize != m_ObservedPatch)
+            if (terrain != null && terrain.targetPatchSize != m_ObservedPatch)
             {
                 m_BasePatchSize = terrain.targetPatchSize;
                 m_TouchedPatch = false;
                 options.TerrainPatchSizeUnits = 0;
                 changed = true;
             }
-            if (shadows.directionalShadowResolution != m_ObservedShadowResolution)
+            if (shadows != null && shadows.directionalShadowResolution != m_ObservedShadowResolution)
             {
                 m_BaseShadowResolution = shadows.directionalShadowResolution;
                 m_TouchedShadowResolution = false;
@@ -263,9 +261,9 @@ namespace Advanced_Graphics
             if (changed)
             {
                 ObserveGameValues();
-                options.ApplyAndSave();
                 Mod.log.Info("Advanced Graphics synchronized changes from the game graphics menu");
             }
+            return changed;
         }
 
         private void ObserveGameValues()

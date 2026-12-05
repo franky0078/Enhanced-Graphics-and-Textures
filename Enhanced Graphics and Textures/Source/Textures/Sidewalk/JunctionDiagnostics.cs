@@ -312,6 +312,7 @@ namespace Advanced_Graphics
                 var text = new System.Text.StringBuilder();
                 text.AppendLine("road | part | piece | section | offset.x | size.x | slot material: top faces, u px min..max, metres per 100 px, V per metre");
                 var seen = new HashSet<Entity>();
+                var dumped = new HashSet<string>();
                 var roads = m_Roads.ToEntityArray(Allocator.Temp);
                 try
                 {
@@ -369,6 +370,9 @@ namespace Advanced_Graphics
                                         line.Append(string.Format(inv, ", V {0:0.####}..{1:0.####}, {2} top with V<0", vMin, vMax, negativeTop));
                                 }
                                 text.AppendLine(line.ToString());
+                                if (dumped.Add(name) && (name.IndexOf("Sidewalk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                    name.IndexOf("Parking", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("Median", StringComparison.OrdinalIgnoreCase) >= 0))
+                                    AppendTopVertices(text, inv, positions, uvs, indices);
                             }
                         }
                     }
@@ -382,6 +386,36 @@ namespace Advanced_Graphics
                 Mod.log.Info("Sidewalk scale report written to " + file);
             }
             catch (Exception ex) { Mod.log.Warn("Sidewalk scale report failed: " + ex.Message); }
+        }
+
+        private static void AppendTopVertices(System.Text.StringBuilder text, IFormatProvider inv, MeshVertex[] positions, MeshUV0[] uvs, MeshIndex[] indices)
+        {
+            var top = new HashSet<int>();
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+            {
+                int a = indices[i].m_Index, b = indices[i + 1].m_Index, c = indices[i + 2].m_Index;
+                if (a < 0 || b < 0 || c < 0 || a >= positions.Length || b >= positions.Length || c >= positions.Length) continue;
+                var n = math.cross(positions[b].m_Vertex - positions[a].m_Vertex, positions[c].m_Vertex - positions[a].m_Vertex);
+                float l = math.length(n);
+                if (l < 1e-6f || math.abs(n.y) / l < 0.65f) continue;
+                top.Add(a); top.Add(b); top.Add(c);
+            }
+            if (top.Count == 0) return;
+            float zMin = float.MaxValue;
+            foreach (int v in top) zMin = math.min(zMin, positions[v].m_Vertex.z);
+            var rows = new SortedDictionary<string, (float X, float Y, float U, float V)>(StringComparer.Ordinal);
+            foreach (int v in top)
+            {
+                var p = positions[v].m_Vertex;
+                if (p.z > zMin + 0.05f || v >= uvs.Length) continue;
+                var uv = uvs[v].m_Uv;
+                string key = string.Format(inv, "{0,9:0.000}|{1,8:0.0}", p.x + 1000f, uv.x * 1024f);
+                if (!rows.ContainsKey(key)) rows[key] = (p.x, p.y, uv.x * 1024f, uv.y);
+                if (rows.Count >= 40) break;
+            }
+            text.Append("    top vertices at piece start (x m, y m, u px, v):");
+            foreach (var row in rows.Values) text.Append(string.Format(inv, " [{0:0.###}, {1:0.###}, {2:0.#}, {3:0.###}]", row.X, row.Y, row.U, row.V));
+            text.AppendLine();
         }
 
         private void AppendParkingEdgeLengths(System.Text.StringBuilder text, IFormatProvider inv)

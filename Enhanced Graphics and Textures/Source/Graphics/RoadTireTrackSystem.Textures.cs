@@ -25,6 +25,7 @@ namespace Advanced_Graphics
         private string templateName;
         private float templateSearchAt;
         private bool reload = true;
+        private bool reapplyOpacity;
         internal int CustomCount { get; private set; }
 
         internal void Reload()
@@ -55,6 +56,7 @@ namespace Advanced_Graphics
                     AddStyle(template, PaintTread(i), BuiltInWidth, BuiltInHeight, "Tire tracks " + (i + 1));
                 LoadCustomTextures(template);
                 reload = false;
+                reapplyOpacity = true;
                 return true;
             }
             catch (Exception ex)
@@ -82,15 +84,17 @@ namespace Advanced_Graphics
             textures.Add(texture);
             texture.SetPixels32(pixels);
             texture.Apply(true, true);
+            var normal = TrackNormal(pixels, width, height, name);
+            if (normal != flatNormal) textures.Add(normal);
             var material = RoadDamageSystem.CreateRoadDecalMaterial(template, "EGT " + name, 18);
             if (material.HasProperty("_DecalColorMask0") && material.GetFloat("_DecalColorMask0") == 0f)
                 material.SetFloat("_DecalColorMask0", (float)UnityEngine.Rendering.ColorWriteMask.All);
             material.SetFloat("_DecalColorMask2", 0f);
             material.SetFloat("_DecalColorMask3", 0f);
             if (material.HasProperty("_DecalBlend")) material.SetFloat("_DecalBlend", 1f);
-            if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", flatNormal);
+            if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", normal);
             material.SetTexture("_BaseColorMap", texture);
-            material.SetColor("_BaseColor", new Color(1f, 1f, 1f, opacity));
+            material.SetColor("_BaseColor", new Color(1f, 1f, 1f, Mathf.Max(0f, opacity)));
             return material;
         }
 
@@ -189,8 +193,56 @@ namespace Advanced_Graphics
             return pixels;
         }
 
+        private Texture2D TrackNormal(Color32[] pixels, int width, int height, string name)
+        {
+            if (trackDepth <= 0 || flatNormal == null) return flatNormal;
+            var height0 = new float[pixels.Length];
+            for (int i = 0; i < pixels.Length; i++) height0[i] = pixels[i].a / 255f;
+            var soft = new float[pixels.Length];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                float sum = 0f;
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    sum += height0[Mathf.Clamp(y + dy, 0, height - 1) * width + Mathf.Clamp(x + dx, 0, width - 1)];
+                soft[y * width + x] = sum / 9f;
+            }
+            var gx = new float[pixels.Length];
+            var gy = new float[pixels.Length];
+            float peak = 1e-6f;
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int i = y * width + x;
+                gx[i] = soft[y * width + Math.Min(width - 1, x + 1)] - soft[y * width + Math.Max(0, x - 1)];
+                gy[i] = soft[Math.Min(height - 1, y + 1) * width + x] - soft[Math.Max(0, y - 1) * width + x];
+                peak = Mathf.Max(peak, Mathf.Sqrt(gx[i] * gx[i] + gy[i] * gy[i]));
+            }
+            float maxTilt = Mathf.Deg2Rad * 85f * Mathf.Sqrt(Mathf.Clamp01(trackDepth / 400f));
+            var normals = new Color32[pixels.Length];
+            for (int i = 0; i < normals.Length; i++)
+            {
+                float length = Mathf.Sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
+                float nx = 0f, ny = 0f;
+                if (length > 1e-6f)
+                {
+                    float tilt = Mathf.Sin(maxTilt * Mathf.Sqrt(length / peak)) / length;
+                    nx = gx[i] * tilt;
+                    ny = gy[i] * tilt;
+                }
+                byte px = (byte)Mathf.RoundToInt((nx + 1f) * 127.5f);
+                byte py = (byte)Mathf.RoundToInt((ny + 1f) * 127.5f);
+                normals[i] = new Color32(255, py, py, px);
+            }
+            var texture = NewTexture(width, height, name + " normal", true);
+            texture.SetPixels32(normals);
+            texture.Apply(true, true);
+            return texture;
+        }
+
         private static Texture2D NewTexture(int width, int height, string name, bool linear = false) =>
-            new Texture2D(width, height, TextureFormat.RGBA32, !linear, linear)
+            new Texture2D(width, height, TextureFormat.RGBA32, !linear || width > 1, linear)
             {
                 name = name,
                 wrapMode = TextureWrapMode.Clamp,

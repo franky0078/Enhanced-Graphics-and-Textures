@@ -41,7 +41,7 @@ namespace Advanced_Graphics
             try
             {
                 var runtime = BuildCore(source, meshRef, compositionData, geometry, edgeGeometry, start, external, sidewalkEnd, capInfo);
-                if (runtime != null) runtime.Parking = parking;
+                if (runtime != null) { runtime.Parking = parking; runtime.RoadFrames = s_ParkingOnRoad; }
                 return runtime;
             }
             finally

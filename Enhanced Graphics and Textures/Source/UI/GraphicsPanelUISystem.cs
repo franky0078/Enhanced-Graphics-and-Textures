@@ -34,7 +34,10 @@ namespace Advanced_Graphics
             if (now >= m_StateAt)
             {
                 m_StateAt = now + StateInterval;
-                m_State = BuildState(Mod.ActiveSetting);
+                var settings = Mod.ActiveSetting;
+                // Refresh game values before publishing the panel state, independently of camera updates.
+                if (settings?.SyncGraphicsFromGame() == true) QueueSave();
+                m_State = BuildState(settings);
             }
             base.OnUpdate();
             if (m_SavePending && UnityEngine.Time.unscaledTime >= m_SaveAt) SavePending();

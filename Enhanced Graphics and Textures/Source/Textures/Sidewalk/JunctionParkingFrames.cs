@@ -25,6 +25,9 @@ namespace Advanced_Graphics
             public string Info;
         }
 
+        private static bool IsParkingNodePiece(string name) =>
+            IsParkingAtlasPiece(name) || (s_ParkingOnRoad && IsRoadAtlasPiece(name));
+
         private static bool IsEdgeParkingPiece(string name) => !string.IsNullOrEmpty(name) &&
             (IsParkingAtlasPiece(name) || (name.IndexOf("Parking", StringComparison.OrdinalIgnoreCase) >= 0 && !IsRoadAtlasPiece(name)));
 
@@ -81,21 +84,8 @@ namespace Advanced_Graphics
             string log = Mod.DebugBackendEnabled && m_ParkingLogged < 6 ? "" : null;
             try
             {
-                var anchors = new List<float2>();
-                foreach (var piece in nodePieces)
-                {
-                    if ((piece.m_PieceFlags & NetPieceFlags.PreserveShape) != 0) continue;
-                    if (!m_Prefabs.TryGetPrefab<PrefabBase>(piece.m_Piece, out var prefab) || prefab == null ||
-                        !IsParkingAtlasPiece(prefab.name) || !PieceLoaded(piece.m_Piece)) continue;
-                    var positions = EntityManager.GetBuffer<MeshVertex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
-                    var uvs = EntityManager.GetBuffer<MeshUV0>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
-                    var indices = EntityManager.GetBuffer<MeshIndex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
-                    if (uvs.Length != positions.Length) continue;
-                    anchors.AddRange(SeamPoints(positions, uvs, indices, 0, indices.Length, piece, nodeData, geometry, compositionData));
-                }
-
                 var composition = m_ParkingEdgeComposition;
-                if (anchors.Count == 0 || composition == Entity.Null || !EntityManager.HasComponent<NetCompositionMeshRef>(composition)) return result;
+                if (composition == Entity.Null || !EntityManager.HasComponent<NetCompositionMeshRef>(composition)) return result;
                 var mesh = EntityManager.GetComponentData<NetCompositionMeshRef>(composition).m_Mesh;
                 if (mesh == Entity.Null || !EntityManager.HasComponent<NetCompositionMeshData>(mesh) ||
                     !EntityManager.HasBuffer<NetCompositionPiece>(mesh)) return result;
@@ -178,6 +168,18 @@ namespace Advanced_Graphics
                 }
                 if (candidates.Count == 0) return result;
 
+                var anchors = NodeAnchors(nodePieces, nodeData, geometry, compositionData, false, out var nodeMaterials);
+                bool parkingNode = false;
+                foreach (var c in candidates) if (nodeMaterials.Contains(c.material)) parkingNode = true;
+                if (!parkingNode && SurfaceNames.SurfaceAssets)
+                {
+                    s_ParkingOnRoad = true;
+                    s_WalkLeft = LeftUv;
+                    s_WalkRight = RightUv;
+                    anchors = NodeAnchors(nodePieces, nodeData, geometry, compositionData, true, out _);
+                }
+                if (anchors.Count == 0) return result;
+
                 float bestScore = float.MaxValue;
                 bool flip = false;
                 for (int f = 0; f < 2; f++)
@@ -217,19 +219,22 @@ namespace Advanced_Graphics
                         v0 = density * math.lerp(total.x, total.y, lateralPosition);
                         v0 -= math.floor(v0);
                     }
+                    var frame = new Frame
+                    {
+                        Origin = origin,
+                        Uv = new float2(c.u0, v0),
+                        UvX = new float2(uPerMetre * along.y / det, density * -lateral.y / det),
+                        UvZ = new float2(uPerMetre * -along.x / det, density * lateral.x / det)
+                    };
+                    if (s_ParkingOnRoad) frame = ToRoadFrame(frame);
+                    if (frame == null) continue;
                     result.Add(new ParkingStrip
                     {
                         A = math.lerp(from, to, c.lxMin / width + 0.5f).xz,
                         B = math.lerp(from, to, c.lxMax / width + 0.5f).xz,
                         Info = c.name + " " + (c.lxMax - c.lxMin).ToString("0.0") + " m, V/m " + density.ToString("0.0000") +
-                            " (piece " + c.pieceDensity.ToString("0.0000") + ")",
-                        Frame = new Frame
-                        {
-                            Origin = origin,
-                            Uv = new float2(c.u0, v0),
-                            UvX = new float2(uPerMetre * along.y / det, density * -lateral.y / det),
-                            UvZ = new float2(uPerMetre * -along.x / det, density * lateral.x / det)
-                        }
+                            " (piece " + c.pieceDensity.ToString("0.0000") + ")" + (s_ParkingOnRoad ? ", corner on road atlas" : ""),
+                        Frame = frame
                     });
                 }
                 return result;
@@ -245,6 +250,27 @@ namespace Advanced_Graphics
                     Mod.LogLater(text.ToString());
                 }
             }
+        }
+
+        private List<float2> NodeAnchors(NetCompositionPiece[] nodePieces, NetCompositionMeshData nodeData, EdgeNodeGeometry geometry,
+            NetCompositionData compositionData, bool roadPieces, out HashSet<int> materials)
+        {
+            var anchors = new List<float2>();
+            materials = new HashSet<int>();
+            foreach (var piece in nodePieces)
+            {
+                if ((piece.m_PieceFlags & NetPieceFlags.PreserveShape) != 0) continue;
+                if (!m_Prefabs.TryGetPrefab<PrefabBase>(piece.m_Piece, out var prefab) || prefab == null || !PieceLoaded(piece.m_Piece) ||
+                    !(IsParkingAtlasPiece(prefab.name) || (roadPieces && IsRoadAtlasPiece(prefab.name)))) continue;
+                var positions = EntityManager.GetBuffer<MeshVertex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
+                var uvs = EntityManager.GetBuffer<MeshUV0>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
+                var indices = EntityManager.GetBuffer<MeshIndex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
+                if (uvs.Length != positions.Length) continue;
+                if (IsParkingAtlasPiece(prefab.name))
+                    foreach (var slot in EntityManager.GetBuffer<MeshMaterial>(piece.m_Piece, true)) materials.Add(slot.m_MaterialIndex);
+                anchors.AddRange(SeamPoints(positions, uvs, indices, 0, indices.Length, piece, nodeData, geometry, compositionData));
+            }
+            return anchors;
         }
 
         private const bool UseMiter = false;
@@ -294,7 +320,7 @@ namespace Advanced_Graphics
             {
                 foreach (var item in pair.Item1.Frames)
                 {
-                    var frame = item.Frame != null ? ToRoadFrame(item.Frame) : null;
+                    var frame = item.Frame == null ? null : pair.Item1.RoadFrames ? item.Frame : ToRoadFrame(item.Frame);
                     if (frame == null) continue;
                     list.Add(new SourceFrame { Frame = frame, Centroid = item.Centroid, MaterialIndex = AnyMaterial, MaxU = RightUv });
                 }

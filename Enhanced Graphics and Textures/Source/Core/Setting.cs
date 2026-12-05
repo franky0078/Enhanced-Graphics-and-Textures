@@ -729,6 +729,13 @@ namespace Advanced_Graphics
             }
         }
 
+        internal bool SyncGraphicsFromGame()
+        {
+            if (!GraphicsEnabled || HasPendingApply || Mod.Graphics?.SyncFromGame(this) != true) return false;
+            m_GraphicsSignature = GraphicsSignature();
+            return true;
+        }
+
         internal void ApplyGraphicsToSystem(bool force = false)
         {
             int signature = GraphicsSignature();

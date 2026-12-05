@@ -6,7 +6,6 @@ namespace Advanced_Graphics
     // Applies camera and lighting overrides after the game updates lighting.
     public partial class GraphicsCameraSystem : GameSystemBase
     {
-        private int m_Frame;
         private bool m_Announced;
         private PlanetarySystem m_PlanetarySystem;
         private Game.Rendering.CameraUpdateSystem m_CameraUpdate;
@@ -34,8 +33,6 @@ namespace Advanced_Graphics
             var sunData = sun.isValid ? sun.additionalData : null;
             graphics.ApplyLighting(settings, sunData);
             graphics.ApplyEffects(settings, sunData, m_CameraUpdate);
-            if (++m_Frame % 60 == 0)
-                graphics.SyncFromGame(settings);
         }
     }
 }

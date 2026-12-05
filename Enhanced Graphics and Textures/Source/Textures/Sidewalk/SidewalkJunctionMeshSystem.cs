@@ -28,6 +28,8 @@ namespace Advanced_Graphics
         private const float ParkingAsphaltRightUv = 482f / 2048f;
         private static float s_WalkLeft = LeftUv, s_WalkRight = RightUv;
         private static bool s_ParkingMode;
+        // 1.7: parking corner sidewalk on the road atlas.
+        private static bool s_ParkingOnRoad;
         private const int BuildsPerScan = 16;
         // Stop building after ScanBudgetMs per scan (one corner costs 1-8 ms); the rest follows 0.1 s later.
         private const double ScanBudgetMs = 6.0;
@@ -109,6 +111,7 @@ namespace Advanced_Graphics
             public Entity Composition;
             public bool Announced;
             public bool Parking;
+            public bool RoadFrames;
             public Entity Mesh;
             public readonly List<Entity> Created = new List<Entity>();
             public readonly List<SourceFrame> Frames = new List<SourceFrame>();
@@ -269,6 +272,7 @@ namespace Advanced_Graphics
                 hash = hash * 31 + (Mod.DebugBackendEnabled ? setting?.JunctionSyncBlendMode ?? 0 : 0);
                 hash = hash * 31 + (Mod.DebugBackendEnabled && (setting?.JunctionRecomputeTangents ?? false) ? 1 : 0);
                 hash = hash * 31 + (s_NormalOn ? 1 : 0) + (s_ParkingOn ? 2 : 0);
+                hash = hash * 31 + (setting?.JunctionStraighten ?? 0);
                 hash = hash * 31 + Quantize(setting?.RoadEndTilingU ?? 1f);
                 return hash * 31 + Quantize(setting?.RoadEndTilingV ?? 1f);
             }
@@ -277,6 +281,7 @@ namespace Advanced_Graphics
         private bool m_SyncOnRestore;
         private static int s_SyncBlendMode;
         private static bool s_SquareSync;
+        private static int s_Straighten;
         private static bool s_BendSync;
 
         private const bool BuildRoundedCurbEnds = false;
@@ -645,6 +650,7 @@ namespace Advanced_Graphics
             m_ClampExcess = 0f;
             s_SyncBlendMode = Mod.DebugBackendEnabled ? math.clamp(Mod.ActiveSetting?.JunctionSyncBlendMode ?? 0, 0, 6) : 0;
             s_EndTilingU = Mod.ActiveSetting?.RoadEndTilingU ?? 1f;
+            s_Straighten = math.clamp(Mod.ActiveSetting?.JunctionStraighten ?? 0, -100, 100);
             s_EndTilingV = Mod.ActiveSetting?.RoadEndTilingV ?? 1f;
             s_RecomputeTangents = Mod.DebugBackendEnabled && (Mod.ActiveSetting?.JunctionRecomputeTangents ?? false);
             var active = new HashSet<(Entity, bool)>();
@@ -747,7 +753,7 @@ namespace Advanced_Graphics
                         if (!parking && !parkingNeighbour) mainCorners.Add((start ? edge.m_Start : edge.m_End, key));
                         int signature = geometry.GetHashCode() ^ source.GetHashCode() * 397 ^ meshRef.m_Mesh.GetHashCode() * 31 ^
                             (edgeGeometry.m_Start.m_Length + edgeGeometry.m_End.m_Length).GetHashCode() * 17 ^ (start ? 0x5bd1e995 : 0) ^
-                            (s_SyncBlendMode + 1) * 0x01000193 ^ (cap ? 0x3c6ef372 ^ (s_EndTilingU * 97f + s_EndTilingV * 7919f).GetHashCode() : 0) ^ (s_RecomputeTangents ? 0x6a09e667 : 0) ^ (parking ? 0x1b873593 : 0) ^ (parkingNeighbour ? 0x2e1b2138 : 0) ^ borrowSignature * 0x3243f6a9 ^
+                            (s_SyncBlendMode + 1) * 0x01000193 ^ (s_Straighten + 101) * 0x27d4eb2d ^ (cap ? 0x3c6ef372 ^ (s_EndTilingU * 97f + s_EndTilingV * 7919f).GetHashCode() : 0) ^ (s_RecomputeTangents ? 0x6a09e667 : 0) ^ (parking ? 0x1b873593 : 0) ^ (parkingNeighbour ? 0x2e1b2138 : 0) ^ borrowSignature * 0x3243f6a9 ^
                             (parking ? PatternSignature() * 0x2c1b3c6d : 0);
                         if (cap || parking || parkingNeighbour) sideMask = 3;
                         signature ^= sideMask * 0x4f1bbcdd;
@@ -970,7 +976,7 @@ namespace Advanced_Graphics
                     active.Add(key);
                     int signature = geometry.GetHashCode() ^ source.GetHashCode() * 397 ^ meshRef.m_Mesh.GetHashCode() * 31 ^
                         signatures[node] * 0x2f0b3 ^ (start ? 0x7a3c5 : 0x13579) ^
-                        (s_SyncBlendMode + 1) * 0x9e3779b ^ (m_ParkingSidewalkEnds.Contains(node) ? 0x51ed27 : 0);
+                        (s_SyncBlendMode + 1) * 0x9e3779b ^ (s_Straighten + 101) * 0x165667b1 ^ (m_ParkingSidewalkEnds.Contains(node) ? 0x51ed27 : 0);
                     if (signature == 0) signature = 1;
                     m_Runtimes.TryGetValue(key, out var old);
                     if (old != null && old.Signature == signature) { if (old.Composition != Entity.Null) m_AlleyMeshes++; continue; }

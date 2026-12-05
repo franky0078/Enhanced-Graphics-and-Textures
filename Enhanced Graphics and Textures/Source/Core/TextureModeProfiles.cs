@@ -270,6 +270,8 @@ namespace Advanced_Graphics
             ? new double[] { 100, 100, 0, 0, 0, 0xffffff, 100, 0, 0, 100 }
             : surface == 5 && mode == 1
             ? new double[] { 150, 200, 0, 10, 53 }
+            : surface == 3 || surface == 6
+            ? new double[] { DefaultScaledUvSize, 0, 0, 0, 0 }
             : surface == 1 && mode == 1
             ? new double[] { 100, 200, 0, 0, 40, 0, 100, 100, 100, 50, 1, 1, 1, 0, 0, 100, 0, 0, 0 }
             : surface == 0

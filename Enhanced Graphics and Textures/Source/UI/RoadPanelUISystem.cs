@@ -292,6 +292,8 @@ namespace Advanced_Graphics
                 ",\"largeEndcapV\":" + s.LargeRoadEndcapV.ToString("0.00", CultureInfo.InvariantCulture) +
                 ",\"roadEndU\":" + s.RoadEndTilingU.ToString("0.##", CultureInfo.InvariantCulture) +
                 ",\"roadEndV\":" + s.RoadEndTilingV.ToString("0.##", CultureInfo.InvariantCulture) +
+                ",\"straighten\":" + s.JunctionStraighten +
+                ",\"legacy\":" + (s.LegacySurfacesHidden ? "false" : "true") +
                 ",\"parkingDepth\":" + s.ParkingDepthStrengthFactor.ToString("0.##", CultureInfo.InvariantCulture) +
                 ",\"parkingScale\":" + s.ParkingTextureScaleFactor.ToString("0.##", CultureInfo.InvariantCulture) +
                 ",\"depth\":" + s.RoadDepthStrengthPercent +
@@ -337,6 +339,7 @@ namespace Advanced_Graphics
                 ",\"offsetY\":" + s.SidewalkUvOffsetY +
                 ",\"rotation\":" + s.SidewalkUvRotation +
                 ",\"cracks\":" + s.SidewalkCrackCount +
+                ",\"cracksOn\":" + (s.SidewalkCracksEnabled ? "true" : "false") +
                 ",\"crackSize\":" + s.SidewalkCrackSizePercent +
                 ",\"crackWidth\":" + s.SidewalkCrackWidthPercent +
                 ",\"crackDepth\":" + s.SidewalkCrackDepthStrengthPercent +
@@ -603,6 +606,7 @@ namespace Advanced_Graphics
                         case "shiftU": s.SidewalkShiftU = Clamp(value, 0, 100); break;
                         case "shiftV": s.SidewalkShiftV = Clamp(value, 0, 100); break;
                         case "cracks": s.SidewalkCrackCount = Clamp(value, 0, 400); break;
+                        case "cracksOn": s.SidewalkCracksEnabled = value != 0; break;
                         case "crackSize": s.SidewalkCrackSizePercent = Clamp(value, 25, 600); break;
                         case "crackWidth": s.SidewalkCrackWidthPercent = Clamp(value, 25, 400); break;
                         case "crackDepth": s.SidewalkCrackDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
@@ -713,6 +717,7 @@ namespace Advanced_Graphics
                 case "crackDepth": s.RoadCrackDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
                 case "crackOpacity": s.RoadCrackOpacityPercent = Clamp(value, 0, Setting.MaxRoadCrackOpacity); break;
                 case "randomness": s.RoadCrackRandomnessPercent = Clamp(value, 0, 100); break;
+                case "straighten": s.JunctionStraighten = Clamp(value, -100, 100); break;
                 default: return;
             }
             s.ApplyToSystem();

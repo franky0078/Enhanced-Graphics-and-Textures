@@ -82,6 +82,7 @@ namespace Advanced_Graphics
         public int RoadUvSizePercent { get; set; }
 
         private float m_ParkingTextureScaleFactor = 1f;
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(RoadSection, RoadUvGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0.1f, max = 8f, step = 0.1f, scalarMultiplier = 1, unit = Unit.kFloatSingleFraction)]
@@ -93,6 +94,7 @@ namespace Advanced_Graphics
         }
 
         private float m_ParkingDepthStrengthFactor = 1f;
+        [SettingsUIHideByCondition(typeof(Setting), nameof(LegacySurfacesHidden))]
         [SettingsUISection(RoadSection, RoadUvGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = 8f, step = 0.1f, scalarMultiplier = 1, unit = Unit.kFloatSingleFraction)]

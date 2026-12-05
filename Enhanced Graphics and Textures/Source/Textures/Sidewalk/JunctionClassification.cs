@@ -181,6 +181,7 @@ namespace Advanced_Graphics
         private static void SetParkingMode(bool parking)
         {
             s_ParkingMode = parking;
+            s_ParkingOnRoad = false;
             s_WalkLeft = parking ? ParkingLeftUv : LeftUv;
             s_WalkRight = parking ? ParkingRightUv : RightUv;
         }

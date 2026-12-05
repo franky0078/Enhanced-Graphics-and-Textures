@@ -7,7 +7,7 @@ import { RoadSlider, SliderControl } from "./road-panel";
 import styles from "./road-panel.module.scss";
 
 export type WearKey = "WearTireTracks" | "WearTireRoadDensity" | "WearTireJunctionChance" |
-    "WearTireJunctionAmount" | "WearTireJunctionMode" | "WearTireOpacity" | "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
+    "WearTireJunctionAmount" | "WearTireJunctionMode" | "WearTireOpacity" | "WearTireDepth" | "WearCrackWidth" | "WearColorOpacity" | "GravelWearColorOpacity" | "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
     "GravelWearEnabled" | "GravelWearHidden" | "GravelWearOpacity" | "GravelWearDepth" | "GravelWearGloss" | "GravelWearColor" |
     "WearCrackColor" | "WearPotholeColor" | "WearPatchColor" | "WearCrackGloss" | "WearPotholeGloss" | "WearPatchGloss" | "WearCracks" | "WearCrackSize" | "WearCrackStart" | "WearCrackOpacity" | "WearCrackDepth" | "WearCrackAngle" |
     "WearCrackSpread" | "WearCrackRandom" | "WearPotholes" | "WearPotholeSize" | "WearPotholeStart" | "WearPotholeOpacity" |
@@ -16,7 +16,7 @@ export type WearKey = "WearTireTracks" | "WearTireRoadDensity" | "WearTireJuncti
 export type WearState = Record<WearKey, number> & { WearMatches: number; GravelWearMatches: number; WearLanes: number; WearAverage: number; WearWorn: number; TexturesEnabled: number;
     Debug: number; WearLayoutTest: number; WearTireCustomCount: number };
 export const wearInitial: WearState = { WearTireTracks: 0, WearTireRoadDensity: 25, WearTireJunctionChance: 50,
-    WearTireJunctionAmount: 2, WearTireJunctionMode: 0, WearTireOpacity: 65, WearTireCustomCount: 0,
+    WearTireJunctionAmount: 2, WearTireJunctionMode: 0, WearTireOpacity: 65, WearTireDepth: 50, WearCrackWidth: 100, WearColorOpacity: 100, GravelWearColorOpacity: 100, WearTireCustomCount: 0,
     WearEnabled: 0, WearHidden: 0, WearOpacity: 100, WearDepth: 100, WearGloss: -1, WearColor: 0xffffff,
     GravelWearEnabled: 0, GravelWearHidden: 0, GravelWearOpacity: 100, GravelWearDepth: 100, GravelWearGloss: -1, GravelWearColor: 0xffffff, GravelWearMatches: -1,
     WearDamageEnabled: 0, WearCracks: 0, WearCrackSize: 100, WearPatches: 0, WearPotholeSize: 100, WearCrackStart: 20, WearPotholeStart: 40,
@@ -28,20 +28,21 @@ export const wearInitial: WearState = { WearTireTracks: 0, WearTireRoadDensity: 
 
 const wearControls: (SliderControl & { key: WearKey })[] = [
     { key: "WearOpacity", label: "WearOpacity", min: 0, max: 300, step: 1 },
-    { key: "WearDepth", label: "WearDepth", min: 0, max: 1000, step: 1 },
+    { key: "WearDepth", label: "WearDepth", min: 0, max: 100, step: 1 },
     { key: "WearGloss", label: "WearGloss", min: -1, max: 100, step: 1 },
 ];
 // Gravel road lanes reuse the lane wear labels.
 const gravelControls: (SliderControl & { key: WearKey; short: string; tip: string })[] = [
     { key: "GravelWearOpacity", label: "WearOpacity", short: "WearOpacity", tip: "WearOpacity", min: 0, max: 300, step: 1 },
-    { key: "GravelWearDepth", label: "WearDepth", short: "WearDepth", tip: "WearDepth", min: 0, max: 1000, step: 1 },
+    { key: "GravelWearDepth", label: "WearDepth", short: "WearDepth", tip: "GravelWearDepth", min: 0, max: 400, step: 5 },
     { key: "GravelWearGloss", label: "WearGloss", short: "WearGloss", tip: "WearGloss", min: -1, max: 100, step: 1 },
 ];
 const tireControls: (SliderControl & { key: WearKey; unit?: string })[] = [
     { key: "WearTireRoadDensity", label: "Road density", min: 0, max: 300, step: 1 },
     { key: "WearTireJunctionChance", label: "Junction chance", min: 0, max: 100, step: 5 },
     { key: "WearTireJunctionAmount", label: "Max. tracks per junction", min: 1, max: 8, step: 1, unit: "" },
-    { key: "WearTireOpacity", label: "Track opacity", min: 0, max: 100, step: 5 },
+    { key: "WearTireOpacity", label: "Track opacity", min: 0, max: 200, step: 5 },
+    { key: "WearTireDepth", label: "Track depth", min: 0, max: 400, step: 10 },
 ];
 const tireModes = [["TireBoth", "Both"], ["TireStraight", "Straight"], ["TireCurved", "Curves"]];
 
@@ -49,10 +50,11 @@ type DamageControl = SliderControl & { key: WearKey; short: string; unit: string
 // Same nine sliders per kind; the amount switches the rest on.
 const kindControls = (prefix: "Crack" | "Pothole" | "Patch", amount: WearKey): DamageControl[] => [
     { key: amount, label: amount, short: "WearShortAmount", unit: "%", min: 0, max: prefix === "Crack" ? 600 : 300, step: 10 },
-    { key: `Wear${prefix}Size` as WearKey, label: `Wear${prefix}Size`, short: "WearShortSize", unit: "%", min: 25, max: 400, step: 5 },
+    { key: `Wear${prefix}Size` as WearKey, label: `Wear${prefix}Size`, short: "WearShortSize", unit: "%", min: 25, max: 400, step: prefix === "Crack" ? 1 : 5 },
+    ...(prefix === "Crack" ? [{ key: "WearCrackWidth" as WearKey, label: "WearCrackWidth", short: "WearShortWidth", unit: "%", min: 25, max: 400, step: 5 }] : []),
     { key: `Wear${prefix}Start` as WearKey, label: `Wear${prefix}Start`, short: "WearShortStart", unit: "%", min: 0, max: 100, step: 5 },
     { key: `Wear${prefix}Opacity` as WearKey, label: `Wear${prefix}Opacity`, short: "WearShortOpacity", unit: "%", min: 0, max: 100, step: 5 },
-    { key: `Wear${prefix}Depth` as WearKey, label: `Wear${prefix}Depth`, short: "WearShortDepth", unit: "%", min: 0, max: 400, step: 10 },
+    { key: `Wear${prefix}Depth` as WearKey, label: `Wear${prefix}Depth`, short: "WearShortDepth", unit: "%", min: 0, max: prefix === "Pothole" ? 400 : 600, step: 10 },
     { key: `Wear${prefix}Gloss` as WearKey, label: `Wear${prefix}Gloss`, short: "WearShortGloss", unit: "%", min: -1, max: 100, step: 1 },
     { key: `Wear${prefix}Angle` as WearKey, label: `Wear${prefix}Angle`, short: "WearShortAngle", unit: "°", min: 0, max: 90, step: 5 },
     { key: `Wear${prefix}Spread` as WearKey, label: `Wear${prefix}Spread`, short: "WearShortSpread", unit: "%", min: 0, max: 100, step: 5 },

@@ -96,7 +96,7 @@ namespace Advanced_Graphics
         {
             float left = s_WalkLeft, right = s_WalkRight;
             float width = right - left;
-            bool mirror = s_ParkingMode;
+            bool mirror = s_ParkingMode && !s_ParkingOnRoad;
             float shiftRight = ParkingRoadAtlasSystem.SidewalkRepeatShiftRight, shiftLeft = ParkingRoadAtlasSystem.SidewalkRepeatShiftLeft;
             bool shifted = s_ParkingMode && math.abs(left - ParkingLeftUv) < 1e-5f && math.abs(right - ParkingRightUv) < 1e-5f &&
                 shiftRight > 0.001f && shiftLeft > 0.001f && shiftRight < width && shiftLeft < width;

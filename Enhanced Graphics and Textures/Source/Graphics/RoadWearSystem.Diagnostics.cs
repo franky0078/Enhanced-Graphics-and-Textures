@@ -22,7 +22,9 @@ namespace Advanced_Graphics
             for (int x = 0; x < w; x++)
             {
                 byte alpha = (byte)(32 * (y * 8 / h + 1) - 1);
-                pixels[y * w + x] = x < w / 2 ? new Color32(230, 40, 40, alpha) : new Color32(40, 90, 230, alpha);
+                bool line = x % (w / 16) < Mathf.Max(2, w / 256);
+                pixels[y * w + x] = line ? new Color32(255, 255, 255, 255) :
+                    x < w / 2 ? new Color32(230, 40, 40, alpha) : new Color32(40, 90, 230, alpha);
             }
             return pixels;
         }
@@ -78,13 +80,81 @@ namespace Advanced_Graphics
                 if (applied != null)
                 {
                     var read = SidewalkRoadAtlasSystem.Readback(applied, false);
-                    try { File.WriteAllBytes(Path.Combine(folder, name + "_applied.png"), read.EncodeToPNG()); }
+                    try
+                    {
+                        report.AppendLine("Applied halves: mean difference left/right " +
+                            HalfDifference(read.GetPixels32(), read.width, read.height).ToString("0.0") + " of 255");
+                        File.WriteAllBytes(Path.Combine(folder, name + "_applied.png"), read.EncodeToPNG());
+                    }
                     finally { UnityEngine.Object.Destroy(read); }
                 }
                 File.WriteAllText(Path.Combine(folder, name + ".txt"), report.ToString());
                 Mod.LogLater("Road wear diagnostic written: " + name);
             }
             catch (Exception ex) { Mod.ErrorLater(ex, "Road wear diagnostic failed."); }
+        }
+
+        private static float HalfDifference(Color32[] pixels, int width, int height)
+        {
+            int half = width / 2;
+            long sum = 0;
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < half; x++)
+                {
+                    Color32 a = pixels[y * width + x], b = pixels[y * width + width - half + x];
+                    sum += Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) + Math.Abs(a.a - b.a);
+                }
+            return half * height > 0 ? sum / (4f * half * height) : 0f;
+        }
+
+        private int laneReportHash;
+
+        private void WriteLaneReport()
+        {
+            try
+            {
+                var report = new StringBuilder();
+                report.AppendLine("Lane batch materials (gravel/other batches, matched, gravel, mesh, surface, shader, colour texture):");
+                foreach (var pair in laneUse)
+                {
+                    var m = pair.Key;
+                    var use = pair.Value;
+                    materials.TryGetValue(m, out var original);
+                    report.AppendLine("  " + m.name + " | " + use.Gravel + "/" + use.Other + " | matched " + (original != null) +
+                        " | gravel " + (original?.Gravel.ToString() ?? "-") + " | mesh " + use.Info.Mesh + " | surface " + use.Info.Surface +
+                        " | " + use.Info.Shader + " | " + Describe(original?.Color));
+                }
+                report.AppendLine();
+                report.AppendLine("Matched materials without lane batch:");
+                foreach (var pair in materials)
+                    if (pair.Key != null && !laneUse.ContainsKey(pair.Key))
+                        report.AppendLine("  " + pair.Key.name + " | gravel " + pair.Value.Gravel + " | " + Describe(pair.Value.Color));
+                report.AppendLine();
+                report.AppendLine("Other decal materials with \"Gravel\" in a name:");
+                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                {
+                    if (m == null || m.shader == null || materials.ContainsKey(m) || laneUse.ContainsKey(m) ||
+                        !m.shader.name.StartsWith("BH/Decals/", StringComparison.Ordinal)) continue;
+                    string textures = "";
+                    foreach (var slot in m.GetTexturePropertyNames())
+                    {
+                        var texture = m.GetTexture(slot);
+                        if (texture != null) textures += " " + slot + "=" + texture.name;
+                    }
+                    if (HasGravel(m.name) || HasGravel(textures)) report.AppendLine("  " + m.name + " | " + m.shader.name + " |" + textures);
+                }
+                report.AppendLine();
+                report.AppendLine("Gravel lane meshes: " + gravelMeshes.Count + ", lane prefabs seen: " + lanePrefabs.Count);
+                foreach (var mesh in gravelMeshes) report.AppendLine("  " + PrefabName(mesh));
+                string text = report.ToString();
+                if (text.GetHashCode() == laneReportHash) return;
+                laneReportHash = text.GetHashCode();
+                string folder = Path.Combine(DebugPanelUISystem.DiagnosticsFolder, "RoadWear");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "LaneMaterials.txt"), text);
+                Mod.LogLater("Road wear lane report written: LaneMaterials.txt");
+            }
+            catch (Exception ex) { Mod.ErrorLater(ex, "Road wear lane report failed."); }
         }
 
         private static void AppendAlphaLayout(StringBuilder report, Color32[] pixels, int w, int h)

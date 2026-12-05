@@ -39,7 +39,8 @@ namespace Advanced_Graphics
         private bool hasScanned, placementDirty;
         private int roadDensity, junctionChance, junctionAmount;
         private Setting.TireJunctionTracks junctionMode;
-        private float opacity;
+        private float opacity = -1f;
+        private int trackDepth = -1;
 
         private struct Track
         {
@@ -79,6 +80,11 @@ namespace Advanced_Graphics
             var camera = Camera.main;
             if (camera == null || tools.activeInfoview != null) return;
             float now = UnityEngine.Time.unscaledTime;
+            if (trackDepth != setting.WearTireDepth)
+            {
+                trackDepth = setting.WearTireDepth;
+                Reload();
+            }
             if (!PrepareMaterials(now)) return;
 
             if (roadDensity != setting.WearTireRoadDensity || junctionChance != setting.WearTireJunctionChance ||
@@ -91,10 +97,11 @@ namespace Advanced_Graphics
                 scanAt = hasScanned ? now + 0.15f : now;
                 placementDirty = true;
             }
-            float nextOpacity = Mathf.Clamp01(setting.WearTireOpacity / 100f);
-            if (opacity != nextOpacity)
+            float nextOpacity = TrackAlpha(setting.WearTireOpacity);
+            if (opacity != nextOpacity || reapplyOpacity)
             {
                 opacity = nextOpacity;
+                reapplyOpacity = false;
                 var tint = new Color(1f, 1f, 1f, opacity);
                 for (int i = 1; i < opacityBlocks.Length; i++)
                     opacityBlocks[i].SetColor("_BaseColor", new Color(1f, 1f, 1f, opacity * i / OpacitySteps));
@@ -126,6 +133,9 @@ namespace Advanced_Graphics
                     CustomCount + " custom textures, template " + templateName + ".");
             }
         }
+
+        private static float TrackAlpha(int percent) =>
+            percent <= 0 ? 0f : 2.2f * Mathf.Pow(Mathf.Clamp(percent, 0, Setting.MaxTireOpacity) / (float)Setting.MaxTireOpacity, 0.75f);
 
         private void Collect(Vector3 eye)
         {

@@ -266,7 +266,10 @@ namespace Advanced_Graphics
                 case 3: return 1f - (1f - t) * (1f - t);
                 case 4: return 0f;
                 case 5: return t > 0f ? 1f : 0f;
-                default: return t;
+                default:
+                    if (s_Straighten == 0) return t;
+                    float k = math.pow(2f, math.abs(s_Straighten) / 50f);
+                    return s_Straighten > 0 ? math.pow(t, k) : 1f - math.pow(1f - t, k);
             }
         }
     }

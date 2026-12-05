@@ -21,6 +21,7 @@ namespace Advanced_Graphics
             base.OnCreate();
             laneWear = GetEntityQuery(ComponentType.ReadOnly<LaneCondition>(),
                 ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            CreateGravelQuery();
         }
 
         private void UpdateWearData(bool enabled)

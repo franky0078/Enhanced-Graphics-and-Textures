@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Unity.Collections;
 using UnityEngine;
 
 namespace Advanced_Graphics
@@ -93,31 +94,25 @@ namespace Advanced_Graphics
                 normal = Transform(source, true, true, CustomNormalStrength, color.width);
                 var pixels = normal.GetPixels32();
                 // Preserve the additional relief of the existing crack overlay.
-                if (crackMask != null && CrackDepth > 0 && m_StampedCrackNormals == null)
+                if (crackMask != null && CrackDepth > 0 && m_StampedCrackNormals == null && crackMask.Length == pixels.Length)
                 {
-                    int width = normal.width, height = normal.height;
-                    float strength = 0.008f * CrackDepth / 100f;
-                    for (int y = 0; y < height; y++)
-                    for (int x = 0; x < width; x++)
+                    var buffer = new NativeArray<Color32>(pixels, Allocator.TempJob);
+                    var mask = new NativeArray<byte>(crackMask, Allocator.TempJob);
+                    try
                     {
-                        int i = y * width + x;
-                        int left = y * width + (x + width - 1) % width;
-                        int right = y * width + (x + 1) % width;
-                        int down = ((y + height - 1) % height) * width + x;
-                        int up = ((y + 1) % height) * width + x;
-                        var p = pixels[i];
-                        float z = Mathf.Max(0.001f, p.b / 127.5f - 1f);
-                        var n = new Vector3((p.r / 127.5f - 1f) / z + (crackMask[right] - crackMask[left]) * strength,
-                            (p.g / 127.5f - 1f) / z + (crackMask[up] - crackMask[down]) * strength, 1f).normalized;
-                        pixels[i] = new Color32((byte)Mathf.Clamp((n.x + 1f) * 127.5f, 0f, 255f),
-                            (byte)Mathf.Clamp((n.y + 1f) * 127.5f, 0f, 255f),
-                            (byte)Mathf.Clamp((n.z + 1f) * 127.5f, 0f, 255f), 255);
+                        TexturePerformance.Run(new CrackReliefRowsJob
+                        {
+                            Pixels = buffer, Mask = mask, Width = normal.width, Height = normal.height,
+                            Strength = 0.008f * CrackDepth / 100f
+                        }, normal.height);
+                        buffer.CopyTo(pixels);
                     }
+                    finally { buffer.Dispose(); mask.Dispose(); }
                 }
                 ApplyAuthoredCrackNormals(pixels, crackMask, CrackDepth);
                 EncodeNormalPixels(pixels);
                 normal.SetPixels32(pixels);
-                normal.Apply(true, !KeepTileReadable);
+                TexturePerformance.ApplyWithMips(normal, !KeepTileReadable);
                 normal.name = "Advanced Graphics " + SurfaceName + " Custom Normal";
                 return normal;
             }

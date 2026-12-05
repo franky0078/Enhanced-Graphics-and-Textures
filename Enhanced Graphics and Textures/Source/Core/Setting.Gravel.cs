@@ -28,7 +28,7 @@ namespace Advanced_Graphics
         [SettingsUISection(GravelSection, GravelGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 50, max = MaxTextureUvSize, step = 25, scalarMultiplier = 1)]
-        public int RoadGravelUvSizePercent { get; set; } = 100;
+        public int RoadGravelUvSizePercent { get; set; } = DefaultScaledUvSize;
         [SettingsUISection(GravelSection, GravelGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 0, max = MaxTextureDepthStrength, step = 25, scalarMultiplier = 1)]
@@ -155,7 +155,7 @@ namespace Advanced_Graphics
             RoadGravelFilterColor = 0xffffff; RoadGravelFilterOpacityPercent = 0;
             RoadGravelEnabled = false;
             RoadGravelDetail = 0;
-            RoadGravelUvSizePercent = 100;
+            RoadGravelUvSizePercent = DefaultScaledUvSize;
             RoadGravelDepthStrengthPercent = 0;
             RoadGravelUvOffsetX = RoadGravelUvOffsetY = RoadGravelUvRotation = 0;
         }

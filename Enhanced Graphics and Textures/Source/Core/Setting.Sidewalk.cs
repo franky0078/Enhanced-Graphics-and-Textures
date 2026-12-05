@@ -38,6 +38,10 @@ namespace Advanced_Graphics
         [SettingsUISlider(min = 0, max = 6, step = 1, scalarMultiplier = 1)]
         public int JunctionSyncBlendMode { get; set; }
 
+        private int m_JunctionStraighten;
+        [SettingsUIHidden]
+        public int JunctionStraighten { get => m_JunctionStraighten; set => m_JunctionStraighten = Math.Max(-100, Math.Min(100, value)); }
+
         // Debug only: keep the game's tangents on remapped sidewalk faces (comparison for joint artefacts).
         [SettingsUIHidden]
         public bool JunctionRecomputeTangents { get; set; }
@@ -146,6 +150,10 @@ namespace Advanced_Graphics
         [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
         public int SidewalkCrackCount { get; set; }
 
+        [SettingsUIHidden]
+        public bool SidewalkCracksEnabled { get; set; } = true;
+        internal int SidewalkCrackCountActive => SidewalkCracksEnabled ? SidewalkCrackCount : 0;
+
         [SettingsUISection(SidewalkSection, SidewalkCrackGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 25, max = 600, step = 25, scalarMultiplier = 1)]
@@ -220,6 +228,7 @@ namespace Advanced_Graphics
             SidewalkCrackDepthStrengthPercent = 100;
             SidewalkCrackRotation = SidewalkCrackOffsetX = SidewalkCrackOffsetY = 0;
             SidewalkCrackCount = 0;
+            SidewalkCracksEnabled = true;
             SidewalkCrackSizePercent = SidewalkCrackWidthPercent = SidewalkCrackOpacityPercent = 100;
             SidewalkCrackRandomnessPercent = 50;
             SidewalkTextureTiling = 1;

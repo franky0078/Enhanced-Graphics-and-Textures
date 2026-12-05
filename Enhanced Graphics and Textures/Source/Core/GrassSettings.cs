@@ -27,7 +27,7 @@ namespace Advanced_Graphics
         [SettingsUISection(GrassSection, GrassGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
         [SettingsUISlider(min = 50, max = MaxTextureUvSize, step = 25, scalarMultiplier = 1)]
-        public int GrassUvSizePercent { get; set; } = 100;
+        public int GrassUvSizePercent { get; set; } = DefaultScaledUvSize;
 
         [SettingsUISection(GrassSection, GrassGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
@@ -81,20 +81,54 @@ namespace Advanced_Graphics
             ClearTextureModeProfiles(6); UseGrassNormalMap = false;
             GrassEnabled = false;
             GrassDetail = 0;
-            GrassUvSizePercent = 100;
+            GrassUvSizePercent = DefaultScaledUvSize;
             GrassDepthStrengthPercent = 0;
             GrassUvOffsetX = GrassUvOffsetY = GrassUvRotation = 0;
             GrassFilterColor = 0xffffff;
             GrassFilterOpacityPercent = 0;
         }
 
+        // Grass and gravel road: 300 = original size, 3000 = former 1000.
+        internal const int SurfaceSliderScale = 3, DefaultScaledUvSize = 100 * SurfaceSliderScale;
+
+        private static int ScaledSlider(int value, int minimum) =>
+            Math.Max(minimum, (int)Math.Round(value / (double)SurfaceSliderScale, MidpointRounding.AwayFromZero));
+
+        internal void MigrateSurfaceScales()
+        {
+            if (SurfaceScaleVersion >= 1) return;
+            GrassUvSizePercent = Math.Min(MaxTextureUvSize, GrassUvSizePercent * SurfaceSliderScale);
+            GrassDepthStrengthPercent = Math.Min(MaxTextureDepthStrength, GrassDepthStrengthPercent * SurfaceSliderScale);
+            RoadGravelUvSizePercent = Math.Min(MaxTextureUvSize, RoadGravelUvSizePercent * SurfaceSliderScale);
+            RoadGravelDepthStrengthPercent = Math.Min(MaxTextureDepthStrength, RoadGravelDepthStrengthPercent * SurfaceSliderScale);
+            GrassModeProfiles = ScaleProfileSliders(GrassModeProfiles);
+            RoadGravelModeProfiles = ScaleProfileSliders(RoadGravelModeProfiles);
+            SurfaceScaleVersion = 1;
+        }
+
+        private static string ScaleProfileSliders(string encoded)
+        {
+            if (string.IsNullOrEmpty(encoded)) return encoded;
+            var modes = encoded.Split(';');
+            for (int mode = 0; mode < modes.Length; mode++)
+            {
+                var values = modes[mode].Split(',');
+                for (int i = 0; i < 2 && i < values.Length; i++)
+                    if (double.TryParse(values[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value))
+                        values[i] = Math.Min(i == 0 ? MaxTextureUvSize : MaxTextureDepthStrength, value * SurfaceSliderScale)
+                            .ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                modes[mode] = string.Join(",", values);
+            }
+            return string.Join(";", modes);
+        }
+
         private void ApplyGrassToSystem()
         {
-            Mod.Grass?.Configure(TexturesEnabled && GrassEnabled && (GrassDetail != 0 || GrassUvSizePercent != 100 ||
+            Mod.Grass?.Configure(TexturesEnabled && GrassEnabled && (GrassDetail != 0 || GrassUvSizePercent != DefaultScaledUvSize ||
                 GrassDepthStrengthPercent != 0 || GrassUvOffsetX != 0 || GrassUvOffsetY != 0 ||
                 GrassUvRotation != 0 || TextureColorFilter.IsActive(GrassFilterColor, GrassFilterOpacityPercent)),
                 GrassDetail, GrassDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
-                GrassUvSizePercent, GrassDepthStrengthPercent, 1f,
+                ScaledSlider(GrassUvSizePercent, 1), ScaledSlider(GrassDepthStrengthPercent, 0), 1f,
                 GrassUvOffsetX, GrassUvOffsetY, GrassUvRotation, 0, 100, 100, 100, 50,
                 GrassFilterColor, GrassFilterOpacityPercent);
         }

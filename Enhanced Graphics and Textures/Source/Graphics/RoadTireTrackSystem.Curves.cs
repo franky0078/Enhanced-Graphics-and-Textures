@@ -24,7 +24,7 @@ namespace Advanced_Graphics
         private sealed class BentMaterial
         {
             internal Material Material;
-            internal Texture2D Texture;
+            internal Texture2D Texture, Normal;
             internal int LastFrame;
         }
 
@@ -124,7 +124,7 @@ namespace Advanced_Graphics
                 RasterizeBand(b, d, c, new float2(start, 1f), new float2(end, 1f), new float2(end, 0f),
                     style, pixels, width, height);
             }
-            Texture2D texture = null;
+            Texture2D texture = null, normal = null;
             Material material = null;
             try
             {
@@ -133,14 +133,18 @@ namespace Advanced_Graphics
                 texture.Apply(true, true);
                 material = new Material(style.Material) { name = "EGT Curved tire track" };
                 material.SetTexture("_BaseColorMap", texture);
+                normal = TrackNormal(pixels, width, height, "EGT Curved tire track");
+                if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", normal);
+                if (normal == flatNormal) normal = null;
                 if (bentMaterials.Count >= MaxBentDecals) EvictBentMaterial();
-                bentMaterials.Add(curve.Key, new BentMaterial { Texture = texture, Material = material, LastFrame = frame });
+                bentMaterials.Add(curve.Key, new BentMaterial { Texture = texture, Normal = normal, Material = material, LastFrame = frame });
                 return material;
             }
             catch (Exception ex)
             {
                 if (material != null) UnityEngine.Object.Destroy(material);
                 if (texture != null) UnityEngine.Object.Destroy(texture);
+                if (normal != null && normal != flatNormal) UnityEngine.Object.Destroy(normal);
                 // Keep a failed upload from being attempted again every frame.
                 if (bentMaterials.Count >= MaxBentDecals) EvictBentMaterial();
                 bentMaterials.Add(curve.Key, new BentMaterial { LastFrame = frame });
@@ -202,6 +206,7 @@ namespace Advanced_Graphics
             var value = bentMaterials[oldest];
             UnityEngine.Object.Destroy(value.Material);
             UnityEngine.Object.Destroy(value.Texture);
+            if (value.Normal != null) UnityEngine.Object.Destroy(value.Normal);
             bentMaterials.Remove(oldest);
         }
 
@@ -211,6 +216,7 @@ namespace Advanced_Graphics
             {
                 UnityEngine.Object.Destroy(value.Material);
                 UnityEngine.Object.Destroy(value.Texture);
+                if (value.Normal != null) UnityEngine.Object.Destroy(value.Normal);
             }
             bentMaterials.Clear();
         }

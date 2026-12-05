@@ -20,13 +20,15 @@ const shoulderState$ = bindValue<string>(group, "shoulderSettings", "{}");
 type Surface = "curb" | "road" | "sidewalk" | "alley" | "rail" | "gravel" | "shoulder" | "grass" | "footpath";
 const triggers: Record<Surface, string> = { curb: "setSidewalkSetting", footpath: "setFootpathSetting", grass: "setGrassSetting", road: "setRoadSetting", sidewalk: "setSidewalkSetting", alley: "setAlleySidewalkSetting", rail: "setRailSetting", gravel: "setGravelSetting", shoulder: "setShoulderSetting" };
 const prefixes: Record<Surface, string> = { curb: "Curb", footpath: "Footpath", grass: "Grass", road: "", sidewalk: "Sidewalk", alley: "AlleySidewalk", rail: "RailGravel", gravel: "RoadGravel", shoulder: "GravelShoulder" };
-type Key = "largeEndcapU" | "largeEndcapV" | "roadEndU" | "roadEndV" | "alleyEndcapU" | "alleyEndcapV" | "parkingEndcapU" | "parkingEndcapV" | "endcapU" | "endcapV" | "detail" | "uv" | "depth" | "tiling" | "parkingScale" | "parkingDepth" | "parkingSidewalkU" | "parkingSidewalkV" | "shiftU" | "shiftV" | "mipBias" | "offsetX" | "offsetY" |
+type Key = "largeEndcapU" | "largeEndcapV" | "roadEndU" | "roadEndV" | "alleyEndcapU" | "alleyEndcapV" | "parkingEndcapU" | "parkingEndcapV" | "endcapU" | "endcapV" | "detail" | "uv" | "depth" | "tiling" | "parkingScale" | "parkingDepth" | "parkingSidewalkU" | "parkingSidewalkV" | "shiftU" | "shiftV" | "mipBias" | "straighten" | "offsetX" | "offsetY" |
     "rotation" | "cracks" | "crackSize" | "crackWidth" | "crackOpacity" | "crackDepth" | "crackRotation" | "crackOffsetX" | "crackOffsetY" | "randomness" |
     "curbJointOpacity" | "curbJointSpacing" | "curbSize" | "curbDepth" | "curbRotation" | "curbOffsetX" | "curbOffsetY" | "curbMode" | "crossingMode" | "crossingDepth" | "crossingGloss" | "crossingUv" | "crossingOffsetX" | "crossingOffsetY" | "crossingRotation";
-type State = Record<Key, number> & { show: boolean; enabled: boolean; filterColor: number; filterOpacity: number; curbColor: number; curbOpacity: number; crossingColor: number; crossingOpacity: number; probe?: boolean; customCracks?: boolean; crackStatus?: number };
+type State = Record<Key, number> & { show: boolean; enabled: boolean; filterColor: number; filterOpacity: number; curbColor: number; curbOpacity: number; crossingColor: number; crossingOpacity: number; probe?: boolean; customCracks?: boolean; crackStatus?: number; legacy?: boolean; cracksOn?: boolean };
 const initial: State = { show: true, enabled: false, filterColor: 0xffffff, filterOpacity: 100, detail: 0, uv: 100, depth: 0,
     curbJointSpacing: 0, curbJointOpacity: 100, curbSize: 100, curbDepth: 100, curbRotation: 0, curbOffsetX: 0, curbOffsetY: 0, curbColor: 0xffffff, curbOpacity: 100, curbMode: 0, crossingMode: 1, crossingDepth: 100, crossingGloss: 10, crossingUv: 100, crossingOffsetX: 0, crossingOffsetY: 0, crossingRotation: 0, crossingColor: 0xffffff, crossingOpacity: 100,
-    largeEndcapU: 1, largeEndcapV: 1, roadEndU: 1, roadEndV: 1, alleyEndcapU: 1, alleyEndcapV: 1, parkingEndcapU: 1, parkingEndcapV: 1, endcapU: 1, endcapV: 1, tiling: 1, parkingScale: 1, parkingDepth: 1, parkingSidewalkU: 1, parkingSidewalkV: 1, shiftU: 0, shiftV: 0, mipBias: 0, offsetX: 0, offsetY: 0, rotation: 0, cracks: 0, crackSize: 100, crackWidth: 100, crackOpacity: 100, crackDepth: 100, crackRotation: 0, crackOffsetX: 0, crackOffsetY: 0, randomness: 50 };
+    largeEndcapU: 1, largeEndcapV: 1, roadEndU: 1, roadEndV: 1, alleyEndcapU: 1, alleyEndcapV: 1, parkingEndcapU: 1, parkingEndcapV: 1, endcapU: 1, endcapV: 1, tiling: 1, parkingScale: 1, parkingDepth: 1, parkingSidewalkU: 1, parkingSidewalkV: 1, shiftU: 0, shiftV: 0, mipBias: 0, straighten: 0, offsetX: 0, offsetY: 0, rotation: 0, cracks: 0, crackSize: 100, crackWidth: 100, crackOpacity: 100, crackDepth: 100, crackRotation: 0, crackOffsetX: 0, crackOffsetY: 0, randomness: 50 };
+
+const sidewalkCrackKeys: Key[] = ["cracks", "crackSize", "crackWidth", "crackOffsetX", "crackOffsetY", "crackRotation", "crackDepth", "crackOpacity", "randomness"];
 
 const controls: { key: Key; label: string; min: number; max: number; step: number }[] = [
     { key: "detail", label: "Detail", min: 0, max: 2, step: 1 },
@@ -383,10 +385,16 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                     </span>
                     <span>{text(`${prefix}Enabled`, "Enable surface adjustments")}</span>
                 </button>
-                {controls.filter(control => (control.key === "crackDepth" || control.key === "crackRotation" || control.key === "crackOffsetX" || control.key === "crackOffsetY") ? (surface === "road" || surface === "sidewalk" || surface === "alley") : (control.key === "parkingScale" || control.key === "parkingDepth") ? surface === "road" :
+                {controls.filter(control => (control.key === "crackDepth" || control.key === "crackRotation" || control.key === "crackOffsetX" || control.key === "crackOffsetY") ? (surface === "road" || surface === "sidewalk" || surface === "alley") : (control.key === "parkingScale" || control.key === "parkingDepth") ? surface === "road" && roadValue.legacy !== false :
                     (control.key === "parkingSidewalkU" || control.key === "parkingSidewalkV" || control.key === "shiftU" || control.key === "shiftV") ? surface === "sidewalk" :
                     (surface === "footpath" || surface === "grass" || surface === "shoulder" || surface === "rail" || surface === "gravel") ? ["detail", "uv", "depth", "offsetX", "offsetY", "rotation"].includes(control.key) : true).map(control => (surface === "footpath" || surface === "sidewalk") && control.key === "uv" ? { ...control, min: 10, step: 5 } : surface === "road" ? { ...control, max: ({ cracks: 1200, crackSize: 1800, crackWidth: 1200, crackOpacity: 600 } as Partial<Record<Key, number>>)[control.key] ?? control.max } : control).map((control, index) => <React.Fragment key={`${surface}:${control.key}`}>
                     {(index === 1 || control.key === "cracks" || control.key === "parkingSidewalkU") && <div className={styles.separator} />}
+                    {surface === "sidewalk" && control.key === "cracks" &&
+                        <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.cracksOn !== false}
+                            onClick={() => { flushPending(); const enabled = draft.cracksOn === false; setDraft(prev => ({ ...prev, cracksOn: enabled })); trigger(group, triggers[surface], `cracksOn:${enabled ? 1 : 0}`); }}>
+                            <span className={`${styles.toggleBox} ${draft.cracksOn !== false ? styles.toggleOn : ""}`} aria-hidden="true">{draft.cracksOn !== false ? "✓" : ""}</span>
+                            <span>{text("SidewalkCracksEnabled", "Show cracks")}</span>
+                        </button>}
                     {surface === "road" && control.key === "cracks" && <>
                         <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={!!draft.customCracks}
                             title={text("CustomCracksHint", "Copy Road_Cracks.png to the crack folder. Dark cracks on white or transparent background. Relief is generated automatically.")}
@@ -399,11 +407,11 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                             <p className={styles.textureHint}>{text(["CustomCracksPending", "CustomCracksLoaded", "CustomCracksMissing", "CustomCracksInvalid"][draft.crackStatus ?? 0], "")}</p>
                         </>}
                     </>}
-                    <RoadSlider control={control}
+                    {!(surface === "sidewalk" && draft.cracksOn === false && sidewalkCrackKeys.includes(control.key)) && <RoadSlider control={control}
                     label={text(`${prefix}${control.label}`, control.label)} value={draft[control.key]}
                     displayValue={control.key === "detail" ? [text("Original", "Original"), text("Generated", "Generated"), text("Custom", "Custom texture")][Math.max(0, Math.min(2, draft.detail))] : undefined}
                     description={text(`${prefix}Tip${control.label}`, "Adjust the surface appearance.")}
-                    onChange={(next, dragging) => set(control.key, next, dragging)} onCommit={flushPending} />
+                    onChange={(next, dragging) => set(control.key, next, dragging)} onCommit={flushPending} />}
                 </React.Fragment>)}
                 {draft.detail === 2 && <p className={styles.textureHint}>{text(`CustomFiles_${surface}`, "")}</p>}
                 <div className={styles.textureActions}>
@@ -497,22 +505,24 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
             savedPosition={generalWindowPosition} initialPosition={generalStart}
             onSavePosition={next => trigger(group, "setTextureGeneralWindowPosition", `${next.x.toFixed(1)}:${next.y.toFixed(1)}`)}
             onClose={() => setGeneralOpen(false)}
-            onApply={next => { flushPending(); trigger(group, "setRoadSetting", `mipBias:${next}`); }} />}
+            onApply={next => { flushPending(); trigger(group, "setRoadSetting", `mipBias:${next}`); }}
+            onStraighten={next => { flushPending(); trigger(group, "setRoadSetting", `straighten:${Math.round(next)}`); }} />}
         {open && colorOpen !== null && colorOpen !== "surface" && colorOpen !== "crossing" && wearVisible && (() => {
             const kind = colorOpen;
             const lane = kind === "wear" || kind === "gravel";
             const key: WearKey = kind === "wear" ? "WearColor" : kind === "gravel" ? "GravelWearColor" : damageColorKeys[kind];
             const groupTitle = { wear: "", gravel: text("Graphics.GravelWear", "Gravel road lanes"), crack: text("Graphics.WearCrackGroup", "Cracks"), pothole: text("Graphics.WearPotholeGroup", "Potholes"), patch: text("Graphics.WearPatchGroup", "Patches") }[kind];
-            return <ColorFilterWindow surface="road" mode={lane ? 0 : 1} showOpacity={false}
+            const opacityKey: WearKey | null = kind === "wear" ? "WearColorOpacity" : kind === "gravel" ? "GravelWearColorOpacity" : null;
+            return <ColorFilterWindow surface="road" mode={lane ? 0 : 1} showOpacity={lane}
             noneValue={0xffffff}
             presets={[0x191918, 0x30302e, 0x454542, 0x5d5c58, 0x797872, 0x96948c, 0x483e34, 0x615242, 0x786754, 0x93816b, 0xac9b84, 0xc4b7a3]}
             title={kind === "wear" ? wearTitle : groupTitle}
             hint={lane ? text("Graphics.TipWearColor", "Colour of the lane wear.") : text("Graphics.TipWearDamageColor", "Colour of this damage; shading and relief stay.")}
-            color={wear[key]} opacity={100} text={text}
+            color={wear[key]} opacity={opacityKey ? wear[opacityKey] : 100} text={text}
             panelClass={panelClass} savedPosition={colorWindowPosition} initialPosition={colorStart}
             onSavePosition={position => trigger(group, "setColorWindowPosition", `${position.x.toFixed(1)}:${position.y.toFixed(1)}`)}
             onClose={() => setColorOpen(null)}
-            onApply={color => setWearSetting(key, color)}
+            onApply={(color, opacity) => { setWearSetting(key, color); if (opacityKey) setWearSetting(opacityKey, opacity); }}
             onReset={() => setWearSetting("reset", key)} />;
         })()}
         {open && (colorOpen === "surface" || colorOpen === "crossing") && values[surface].show && (colorOpen === "surface" || (colorOpen === "crossing" && surface === "rail" && draft.crossingMode !== 0)) &&
@@ -532,15 +542,25 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
 
 
 
-function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surfaceTitle, onNormalChange, mipBias, text, panelClass, savedPosition, initialPosition, onSavePosition, onClose, onApply }: {
+function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surfaceTitle, onNormalChange, mipBias, text, panelClass, savedPosition, initialPosition, onSavePosition, onClose, onApply, onStraighten }: {
     endcapValues: State; endcapKind: EndcapKind;
     normalEnabled?: boolean; surfaceTitle: string; onNormalChange: (enabled: boolean) => void;
     mipBias: number; text: (key: string, fallback: string) => string; panelClass: string;
     savedPosition: { x?: number; y?: number }; initialPosition: { x: number; y: number };
     onSavePosition: (position: { x: number; y: number }) => void;
-    onClose: () => void; onApply: (value: number) => void;
+    onClose: () => void; onApply: (value: number) => void; onStraighten: (value: number) => void;
 }) {
     const [draft, setDraft] = React.useState(mipBias);
+    const [straighten, setStraighten] = React.useState(endcapValues.straighten ?? 0);
+    const straightenTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const straightenPending = React.useRef<number | null>(null);
+    const commitStraighten = () => {
+        if (straightenTimer.current !== null) clearTimeout(straightenTimer.current);
+        straightenTimer.current = null;
+        if (straightenPending.current === null) return;
+        const next = straightenPending.current; straightenPending.current = null; onStraighten(next);
+    };
+    React.useEffect(() => { if (straightenPending.current === null) setStraighten(endcapValues.straighten ?? 0); }, [endcapValues.straighten]);
     const [position, setPosition] = React.useState(initialPosition);
     const panelRef = React.useRef<HTMLDivElement>(null);
     const positionRef = React.useRef(position);
@@ -588,6 +608,7 @@ function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surface
             window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); window.removeEventListener("resize", resize);
             if (drag.current) saveRef.current(positionRef.current);
             commit();
+            commitStraighten();
         };
     }, []);
     return <div ref={panelRef} className={`${panelClass} ${styles.panel} ${styles.generalWindow}`}
@@ -598,7 +619,7 @@ function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surface
             event.preventDefault();
         }}>
             <strong>{text("TextureGeneralTitle", "General texture settings")}</strong>
-            <button className={styles.close} onClick={() => { commit(); onClose(); }} title={text("Close", "Close")}>×</button>
+            <button className={styles.close} onClick={() => { commit(); commitStraighten(); onClose(); }} title={text("Close", "Close")}>×</button>
         </div>
         <div className={styles.body}>
             {normalEnabled !== undefined && <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={normalEnabled}
@@ -608,6 +629,15 @@ function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surface
                 <span>{text("UseCustomNormal", "Use custom normal map")} – {surfaceTitle}</span>
             </button>}
             <EndcapSliders values={endcapValues} initialKind={endcapKind} text={text} />
+            <RoadSlider control={{ key: "straighten", label: "JunctionStraighten", min: -100, max: 100, step: 5 }}
+                label={text("JunctionStraighten", "Straighten junction corners")}
+                description={text("TipJunctionStraighten", "Aligns the slab joints in junction corners. 0 = as before.")}
+                value={straighten} onChange={(next, dragging) => {
+                    setStraighten(next); straightenPending.current = next;
+                    if (straightenTimer.current !== null) clearTimeout(straightenTimer.current);
+                    straightenTimer.current = dragging ? null : setTimeout(commitStraighten, 300);
+                }} onCommit={commitStraighten}
+                onReset={() => { straightenPending.current = 0; setStraighten(0); commitStraighten(); }} resetLabel={text("Reset", "Reset")} />
             <p className={styles.textureHint}>{text("TextureGeneralHint", "Applies to all surfaces edited by this mod.")}</p>
             <RoadSlider control={{ key: "mipBias", label: "SurfaceMipBias", min: -1, max: 1, step: 0.1 }}
                 label={text("SurfaceMipBias", "Texture mip bias")} description={text("TipSurfaceMipBias", "Adjust distant texture detail.")}
@@ -742,11 +772,14 @@ function ColorFilterWindow({ surface, mode, title, color, opacity, text, panelCl
 
 type EndcapKind = "sidewalk" | "alley" | "parking" | "roadend" | "large";
 function EndcapSliders({ values, initialKind, text }: { values: State; initialKind: EndcapKind; text: (key: string, fallback: string) => string }) {
-    const [kind, setKind] = React.useState<EndcapKind>(initialKind);
+    // Game 1.7: alley and parking end tiling have no effect.
+    const hidden = (item: EndcapKind) => values.legacy === false && (item === "alley" || item === "parking");
+    const startKind: EndcapKind = hidden(initialKind) ? "sidewalk" : initialKind;
+    const [kind, setKind] = React.useState<EndcapKind>(startKind);
     const u = kind === "large" ? values.largeEndcapU : kind === "alley" ? values.alleyEndcapU : kind === "parking" ? values.parkingEndcapU : kind === "roadend" ? values.roadEndU : values.endcapU;
     const v = kind === "large" ? values.largeEndcapV : kind === "alley" ? values.alleyEndcapV : kind === "parking" ? values.parkingEndcapV : kind === "roadend" ? values.roadEndV : values.endcapV;
     const [draft, setDraft] = React.useState({ endcapU: u, endcapV: v });
-    React.useEffect(() => setKind(initialKind), [initialKind]);
+    React.useEffect(() => setKind(startKind), [startKind]);
     React.useEffect(() => setDraft({ endcapU: u, endcapV: v }), [kind, u, v]);
     const labels: Record<EndcapKind, string> = {
         sidewalk: text("EndcapNormal", "Normal roads"),
@@ -758,7 +791,7 @@ function EndcapSliders({ values, initialKind, text }: { values: State; initialKi
     return <>
         <p className={styles.textureHint}>{text("EndcapHint", "Choose a road type. Edits take effect only when you click Apply. Higher values repeat the texture more often.")}</p>
         <div className={styles.endcapKinds}>
-            {(["sidewalk", "large", "alley", "parking", "roadend"] as const).map(item => <button key={item} className={styles.reset}
+            {(["sidewalk", "large", "alley", "parking", "roadend"] as const).filter(item => !hidden(item)).map(item => <button key={item} className={styles.reset}
                 aria-pressed={kind === item} onClick={() => setKind(item)}>{kind === item ? "✓ " : ""}{labels[item]}</button>)}
         </div>
         {(["endcapU", "endcapV"] as const).map(key => <RoadSlider key={key}

@@ -45,6 +45,11 @@ namespace Advanced_Graphics
         private Texture2D m_AsphaltColor, m_AsphaltNormal, m_SidewalkColor, m_SidewalkNormal;
         private int m_ParkingCurbRevision;
         private int m_ParkingFrames;
+        private readonly Dictionary<(Texture, Texture), Texture2D> m_KeptNormals = new Dictionary<(Texture, Texture), Texture2D>();
+        private int m_ChangeWait;
+        private bool m_Resume;
+        private readonly List<(Texture2D Texture, bool Linear)> m_Retired = new List<(Texture2D Texture, bool Linear)>();
+        private const int ChangeDelayFrames = 2;
         private int m_CornerVersion = -1;
         private bool m_CornersChanged;
         private float m_ParkingScaleFactor = 1f, m_ParkingDepthFactor = 1f;
@@ -81,7 +86,7 @@ namespace Advanced_Graphics
             bool sidewalkOverride = settings != null && settings.TexturesEnabled && settings.SidewalkEnabled &&
                 (settings.SidewalkDetail != 0 || settings.SidewalkUvSizePercent != 100 ||
                  settings.SidewalkDepthStrengthPercent != 0 || settings.SidewalkUvOffsetX != 0 ||
-                 settings.SidewalkUvOffsetY != 0 || settings.SidewalkUvRotation != 0 || settings.SidewalkCrackCount != 0 || TextureColorFilter.IsActive(settings.SidewalkFilterColor, settings.SidewalkFilterOpacityPercent));
+                 settings.SidewalkUvOffsetY != 0 || settings.SidewalkUvRotation != 0 || settings.SidewalkCrackCountActive != 0 || TextureColorFilter.IsActive(settings.SidewalkFilterColor, settings.SidewalkFilterOpacityPercent));
             var sidewalkColor = sidewalkOverride ? Mod.Sidewalk?.ActiveColorTexture : null;
             var sidewalkNormal = sidewalkColor != null ? Mod.Sidewalk?.ActiveNormalTexture : null;
             bool scaleChanged = RefreshEndcapScale();
@@ -99,14 +104,25 @@ namespace Advanced_Graphics
                 m_ParkingFrames = Mathf.Max(m_ParkingFrames, 110);
                 m_CornersChanged = true;
             }
-            if (!changed && !scaleChanged && ++m_ParkingFrames < 120) return;
+            if (changed && m_ChangeWait < ChangeDelayFrames) { m_ChangeWait++; return; }
+            m_ChangeWait = 0;
+            bool resume = m_Resume;
+            m_Resume = false;
+            if (!changed && !scaleChanged && !resume && ++m_ParkingFrames < 120) return;
             m_ParkingFrames = 0;
-            if (!ShouldRunPass(changed || scaleChanged || m_CornersChanged)) return;
+            if (!ShouldRunPass(changed || scaleChanged || m_CornersChanged || resume)) return;
             m_CornersChanged = false;
             if (scaleChanged && !changed) RestoreIsolatedAlleyBatches();
             if (changed)
             {
-                RestoreParkingNow(false);
+                bool colorOnly = m_ParkingNormals.Count > 0 && m_ParkingCurbRevision == CurbTexture.Revision &&
+                    Mathf.Approximately(sidewalkScaleU, m_SidewalkScaleU) && Mathf.Approximately(sidewalkScaleV, m_SidewalkScaleV) &&
+                    sidewalkCustom == m_SidewalkCustom && m_AsphaltNormal == asphaltNormal && m_SidewalkNormal == sidewalkNormal &&
+                    (asphaltColor != null) == !ReferenceEquals(m_AsphaltColor, null) && (sidewalkColor != null) == !ReferenceEquals(m_SidewalkColor, null) &&
+                    Mathf.Approximately(m_ParkingScaleFactor, parkingScaleFactor) && Mathf.Approximately(m_ParkingDepthFactor, parkingDepthFactor);
+                RetireParkingTextures(colorOnly);
+                if (TexturePerformance.LogTimings)
+                    Mod.LogLater("[Timing] Parking road atlas refresh: colour only " + colorOnly + ", " + m_KeptNormals.Count + " normal atlases kept, isolated materials kept.");
                 m_ParkingCurbRevision = CurbTexture.Revision;
                 m_AsphaltColor = asphaltColor;
                 m_AsphaltNormal = asphaltNormal;
@@ -129,6 +145,7 @@ namespace Advanced_Graphics
             {
                 BeginIsolatedMaterials();
                 int added = 0;
+                bool built = false;
                 foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
                 {
                     if (material == null || material.shader == null ||
@@ -155,11 +172,19 @@ namespace Advanced_Graphics
                     {
                         colorCopy = BuildParkingAtlas(original.Color, false);
                         m_ParkingColors.Add(original.Color, colorCopy);
+                        built = true;
                     }
                     Texture2D normalCopy = null;
                     if (original.Normal != null && !m_ParkingNormals.TryGetValue((original.Normal, original.Color), out normalCopy))
                     {
-                        normalCopy = BuildParkingAtlas(original.Normal, true, original.Color);
+                        if (m_KeptNormals.TryGetValue((original.Normal, original.Color), out normalCopy))
+                            m_KeptNormals.Remove((original.Normal, original.Color));
+                        else
+                        {
+                            if (built) { m_Resume = true; break; }
+                            normalCopy = BuildParkingAtlas(original.Normal, true, original.Color);
+                            built = true;
+                        }
                         m_ParkingNormals.Add((original.Normal, original.Color), normalCopy);
                     }
                     PrepareIsolatedAlleyMaterial(material, colorCopy, normalCopy, original.VirtualTexturing);
@@ -170,7 +195,10 @@ namespace Advanced_Graphics
                         if (repeatMask != null) isolated.SetTexture(ParkingMaskSlot, repeatMask);
                     }
                 }
+                if (m_Resume) return;
                 int applied = ApplyIsolatedAlleyBatches();
+                ReleaseKeptNormals();
+                ReleaseRetired();
                 PassFinished(m_ParkingMaterials.Count == 0 || added > 0);
                 if (added > 0)
                     Mod.LogLater("Parking road atlas: " + added + " new materials, " + applied +
@@ -523,13 +551,17 @@ namespace Advanced_Graphics
             finally { UnityEngine.Object.Destroy(readable); }
         }
 
-        public void RestoreParkingNow(bool releaseSources = true)
+        public void RestoreParkingNow(bool releaseSources = true, bool keepNormals = false)
         {
             ResetScanGate();
             RestoreIsolatedAlleyBatches();
             m_ParkingMaterials.Clear();
+            ReleaseKeptNormals();
+            ReleaseRetired();
             foreach (var copy in m_ParkingColors.Values) TexturePool.Release(copy, false);
-            foreach (var copy in m_ParkingNormals.Values) TexturePool.Release(copy, true);
+            foreach (var pair in m_ParkingNormals)
+                if (keepNormals) m_KeptNormals[pair.Key] = pair.Value;
+                else TexturePool.Release(pair.Value, true);
             m_ParkingColors.Clear();
             m_ParkingNormals.Clear();
             foreach (var mask in m_RepeatMasks.Values) if (mask != null) UnityEngine.Object.Destroy(mask);
@@ -541,6 +573,34 @@ namespace Advanced_Graphics
                 m_ParkingReadbacks.Clear();
                 TexturePool.Clear();
             }
+        }
+
+        private void ReleaseKeptNormals()
+        {
+            foreach (var copy in m_KeptNormals.Values) TexturePool.Release(copy, true);
+            m_KeptNormals.Clear();
+        }
+
+        // Texture-only change: materials, isolated copies and bindings stay.
+        private void RetireParkingTextures(bool keepNormals)
+        {
+            foreach (var copy in m_ParkingColors.Values) m_Retired.Add((copy, false));
+            m_ParkingColors.Clear();
+            if (!keepNormals)
+            {
+                foreach (var copy in m_KeptNormals.Values) m_Retired.Add((copy, true));
+                m_KeptNormals.Clear();
+            }
+            foreach (var pair in m_ParkingNormals)
+                if (keepNormals && !m_KeptNormals.ContainsKey(pair.Key)) m_KeptNormals.Add(pair.Key, pair.Value);
+                else m_Retired.Add((pair.Value, true));
+            m_ParkingNormals.Clear();
+        }
+
+        private void ReleaseRetired()
+        {
+            foreach (var item in m_Retired) TexturePool.Release(item.Texture, item.Linear);
+            m_Retired.Clear();
         }
 
         protected override void OnDestroy()

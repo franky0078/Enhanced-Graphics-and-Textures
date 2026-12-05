@@ -16,9 +16,9 @@ namespace Advanced_Graphics
 
         private sealed class Painted
         {
-            internal int Size;
+            internal int Size, Shape, ColorUsed, GlossUsed;
             internal byte[] Shade, Alpha;
-            internal Color32[] Normal;
+            internal Color32[] Normal, ColorPixels, MaskPixels;
         }
 
         private sealed class Canvas
@@ -49,7 +49,7 @@ namespace Advanced_Graphics
             }
         }
 
-        private static Painted[] PaintAll(int crackDepth, int potholeDepth, int patchDepth)
+        private static Painted[] PaintAll(int crackDepth, int potholeDepth, int patchDepth, float crackWidth, int[] colors, int[] glosses)
         {
             var result = new Painted[Variants];
             for (int v = 0; v < Variants; v++)
@@ -58,31 +58,54 @@ namespace Advanced_Graphics
                 var random = new System.Random(7919 * (v + 1));
                 if (IsCrack(v))
                 {
-                    if (v == CrackVariants - 1) PaintAlligator(canvas, random);
-                    else PaintCrackLine(canvas, random, v == 1);
+                    if (v == CrackVariants - 1) PaintAlligator(canvas, random, crackWidth);
+                    else PaintCrackLine(canvas, random, v == 1, crackWidth);
                 }
                 else if (IsPothole(v)) PaintPothole(canvas, random);
                 else PaintPatch(canvas, random);
-                result[v] = IsCrack(v) ? Finish(canvas, 14f * crackDepth / 100f, 2) :
-                    IsPothole(v) ? Finish(canvas, 9f * potholeDepth / 100f, 1) : Finish(canvas, 9f * patchDepth / 100f, 1);
+                result[v] = IsCrack(v) ? Finish(canvas, crackDepth, 2) :
+                    IsPothole(v) ? Finish(canvas, potholeDepth, 1) : Finish(canvas, patchDepth, 1);
+                int kind = KindOf(v);
+                var painted = result[v];
+                painted.Shape = IsCrack(v) ? Mathf.RoundToInt(crackWidth * 100f) : 0;
+                painted.ColorUsed = colors[kind];
+                painted.GlossUsed = glosses[kind];
+                painted.ColorPixels = Colorize(painted, Natural[kind], colors[kind]);
+                painted.MaskPixels = Masked(painted, glosses[kind]);
             }
             return result;
         }
 
-        private static Painted Finish(Canvas canvas, float gain, int blur)
+        // Depth = steepest slope (100 % = 42°, 400 % = 85°).
+        private static Painted Finish(Canvas canvas, int depthPercent, int blur)
         {
             int s = canvas.Size;
             var painted = new Painted { Size = s, Shade = canvas.Shade, Alpha = canvas.Alpha, Normal = new Color32[s * s] };
             var depth = Blur(canvas.Relief, s, blur);
+            var gx = new float[s * s];
+            var gy = new float[s * s];
+            float peak = 1e-6f;
             for (int y = 0; y < s; y++)
             for (int x = 0; x < s; x++)
             {
                 int i = y * s + x;
                 // Height = minus depth, so cracks and holes read as hollows.
-                float nx = gain * (depth[y * s + Math.Min(s - 1, x + 1)] - depth[y * s + Math.Max(0, x - 1)]);
-                float ny = gain * (depth[Math.Min(s - 1, y + 1) * s + x] - depth[Math.Max(0, y - 1) * s + x]);
-                float nz = 1f;
-                TextureMath.Normalize(ref nx, ref ny, ref nz);
+                gx[i] = depth[y * s + Math.Min(s - 1, x + 1)] - depth[y * s + Math.Max(0, x - 1)];
+                gy[i] = depth[Math.Min(s - 1, y + 1) * s + x] - depth[Math.Max(0, y - 1) * s + x];
+                peak = Mathf.Max(peak, Mathf.Sqrt(gx[i] * gx[i] + gy[i] * gy[i]));
+            }
+            float maxTilt = Mathf.Deg2Rad * 85f * Mathf.Sqrt(Mathf.Clamp01(depthPercent / 400f));
+            float shape = 0.5f - 0.3f * Mathf.Clamp01((depthPercent - 400) / 200f);
+            for (int i = 0; i < gx.Length; i++)
+            {
+                float length = Mathf.Sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
+                float nx = 0f, ny = 0f;
+                if (length > 1e-6f)
+                {
+                    float tilt = Mathf.Sin(maxTilt * Mathf.Pow(length / peak, shape)) / length;
+                    nx = gx[i] * tilt;
+                    ny = gy[i] * tilt;
+                }
                 byte px = (byte)Mathf.RoundToInt((nx + 1f) * 127.5f);
                 byte py = (byte)Mathf.RoundToInt((ny + 1f) * 127.5f);
                 painted.Normal[i] = new Color32(255, py, py, px);
@@ -116,11 +139,11 @@ namespace Advanced_Graphics
             return a;
         }
 
-        private static void PaintCrackLine(Canvas canvas, System.Random random, bool forked)
+        private static void PaintCrackLine(Canvas canvas, System.Random random, bool forked, float width)
         {
             int s = canvas.Size;
             float x = s * 0.06f, y = s * (0.4f + (float)random.NextDouble() * 0.2f), heading = 0f;
-            float radius = s / 120f * (0.85f + (float)random.NextDouble() * 0.4f);
+            float radius = s / 120f * (0.85f + (float)random.NextDouble() * 0.4f) * width;
             int segments = 14 + random.Next(6);
             float step = s * 0.88f / segments;
             for (int i = 0; i < segments; i++)
@@ -152,7 +175,7 @@ namespace Advanced_Graphics
             }
         }
 
-        private static void PaintAlligator(Canvas canvas, System.Random random)
+        private static void PaintAlligator(Canvas canvas, System.Random random, float width)
         {
             int s = canvas.Size, cells = 6;
             var points = new Vector2[(cells + 1) * (cells + 1)];
@@ -161,7 +184,7 @@ namespace Advanced_Graphics
                 points[j * (cells + 1) + i] = new Vector2(
                     s * (0.12f + 0.76f * (i + ((float)random.NextDouble() - 0.5f) * 0.6f) / cells),
                     s * (0.22f + 0.56f * (j + ((float)random.NextDouble() - 0.5f) * 0.6f) / cells));
-            float radius = s / 190f;
+            float radius = s / 190f * width;
             bool Inside(Vector2 p) => Mathf.Pow((p.x / s - 0.5f) / 0.42f, 2f) + Mathf.Pow((p.y / s - 0.5f) / 0.3f, 2f) < 1f;
             for (int j = 0; j <= cells; j++)
             for (int i = 0; i <= cells; i++)

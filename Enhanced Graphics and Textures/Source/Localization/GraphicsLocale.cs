@@ -79,7 +79,10 @@ namespace Advanced_Graphics
             }
             AddWearDataEntries(entries);
             AddGravelWearEntries(entries);
+            AddJunctionStraightenEntries(entries);
+            AddSidewalkCrackToggleEntries(entries);
             AddTireTrackEntries(entries);
+            AddScaleEntries(entries);
         }
 
         private void AddCustomNormalEntries(Dictionary<string, string> entries)

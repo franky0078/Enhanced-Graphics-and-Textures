@@ -75,8 +75,10 @@ namespace Advanced_Graphics
         {
             string folder = Path.Combine(SidewalkSurfaceSystem.SidewalkTextureFolder, "Diagnostics");
             Directory.CreateDirectory(folder);
-            var names = new[] { "RoadEU_BaseColor_", "RoadEU_MaskMap_" };
-            var slots = new[] { "_BaseColorMap", "_MaskMap" };
+            var names = new[] { new[] { "RoadEU_BaseColor_", "ConcreteSidewalk_BaseColor_" }, new[] { "RoadEU_MaskMap_", "ConcreteSidewalk_MaskMap_" },
+                new[] { "RoadEU_Normal_", "ConcreteSidewalk_Normal_" }, new[] { "ParkingLane7_BaseColor_" }, new[] { "ParkingLane7_MaskMap_" } };
+            var slots = new[] { "_BaseColorMap", "_MaskMap", "_NormalMap", "_BaseColorMap", "_MaskMap" };
+            var files = new[] { "RoadEU_BaseColor_Atlas.png", "RoadEU_MaskMap_Atlas.png", "RoadEU_Normal_Atlas.png", "ParkingLane7_BaseColor_Atlas.png", "ParkingLane7_MaskMap_Atlas.png" };
             var exported = new bool[names.Length];
             foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
             {
@@ -86,9 +88,9 @@ namespace Advanced_Graphics
                 {
                     if (exported[i] || !material.HasProperty(slots[i])) continue;
                     Texture source = material.GetTexture(slots[i]);
-                    if (source == null || !source.name.StartsWith(names[i], StringComparison.Ordinal) ||
+                    if (source == null || !SurfaceNames.StartsWithAny(source.name, names[i]) ||
                         source.width > 4096 || source.height > 4096) continue;
-                    string path = Path.Combine(folder, i == 0 ? "RoadEU_BaseColor_Atlas.png" : "RoadEU_MaskMap_Atlas.png");
+                    string path = Path.Combine(folder, files[i]);
                     var target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
                     var previous = RenderTexture.active;
                     Texture2D copy = null;
@@ -101,7 +103,7 @@ namespace Advanced_Graphics
                         copy.Apply();
                         File.WriteAllBytes(path, copy.EncodeToPNG());
                         exported[i] = true;
-                        Mod.log.Info("Sidewalk atlas diagnostic saved: " + path);
+                        Mod.log.Info("Sidewalk atlas diagnostic saved: " + path + " (" + source.name + " " + source.width + "x" + source.height + ")");
                     }
                     finally
                     {
@@ -110,10 +112,10 @@ namespace Advanced_Graphics
                         if (copy != null) UnityEngine.Object.Destroy(copy);
                     }
                 }
-                if (exported[0] && exported[1]) break;
+                if (Array.TrueForAll(exported, done => done)) break;
             }
-            if (!exported[0]) Mod.log.Info("RoadEU color atlas was not found in the loaded city.");
-            if (!exported[1]) Mod.log.Info("RoadEU mask atlas was not found in the loaded city.");
+            for (int i = 0; i < files.Length; i++)
+                if (!exported[i]) Mod.log.Info("Atlas " + files[i] + " was not found in the loaded city.");
             Mod.SidewalkAtlas?.ExportAppliedAtlases(folder);
             Mod.ParkingRoadAtlas?.ExportParkingAtlases(folder);
         }

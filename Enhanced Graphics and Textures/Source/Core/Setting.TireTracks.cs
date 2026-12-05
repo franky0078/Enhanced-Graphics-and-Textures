@@ -8,7 +8,7 @@ namespace Advanced_Graphics
     public sealed partial class Setting
     {
         internal const int MaxTireRoadDensity = 300;
-        internal const int DefaultTireRoadDensity = 25, DefaultTireJunctionChance = 50, DefaultTireJunctionAmount = 2, DefaultTireOpacity = 65;
+        internal const int DefaultTireRoadDensity = 25, DefaultTireJunctionChance = 50, DefaultTireJunctionAmount = 2, DefaultTireOpacity = 65, DefaultTireDepth = 50, MaxTireOpacity = 200;
 
         public bool WearTireTracksDisabled => TexturesDisabled || !WearTireTracks;
 
@@ -39,8 +39,13 @@ namespace Advanced_Graphics
 
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearTireTracksDisabled))]
-        [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
+        [SettingsUISlider(min = 0, max = MaxTireOpacity, step = 5, scalarMultiplier = 1)]
         public int WearTireOpacity { get; set; } = DefaultTireOpacity;
+
+        [SettingsUISection(MainSection, RoadWearGroup)]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(WearTireTracksDisabled))]
+        [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
+        public int WearTireDepth { get; set; } = DefaultTireDepth;
 
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIButton]
