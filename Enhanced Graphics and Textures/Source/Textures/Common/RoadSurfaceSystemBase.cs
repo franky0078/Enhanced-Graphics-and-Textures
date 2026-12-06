@@ -60,6 +60,9 @@ namespace Advanced_Graphics
         private Texture2D m_CachedSourceColor;
         private int m_CachedSourceLevel = -1;
         internal Texture2D ActiveColorTexture => m_Enabled ? m_Color : null;
+        // Colour filter baked into the active tile (white = none).
+        internal int ActiveFilterColor => m_Enabled && m_Color != null ? m_FilterColor : 0xffffff;
+        internal int ActiveFilterOpacity => m_Enabled && m_Color != null ? m_FilterOpacityPercent : 0;
         internal Texture2D ActiveNormalTexture => m_Enabled ? m_Normal : null;
         private int m_Level, m_UvSize = 100, m_Depth = 100, m_OffsetX, m_OffsetY, m_Rotation;
         private float m_Tiling = 1f;
@@ -270,8 +273,10 @@ namespace Advanced_Graphics
                             continue;
                         original = new Original
                         {
-                            Color = color, Normal = normal,
-                            ColorSlot = colorSlot, NormalSlot = normalSlot,
+                            Color = color,
+                            Normal = normal,
+                            ColorSlot = colorSlot,
+                            NormalSlot = normalSlot,
                             ColorScale = material.GetTextureScale(colorSlot),
                             NormalScale = normalSlot != null ? material.GetTextureScale(normalSlot) : Vector2.one
                         };
@@ -347,8 +352,14 @@ namespace Advanced_Graphics
             m_FilterOnly = false;
             if (m_NormalOnly && m_Color != null)
             {
-                var normalOnly = ShouldBuildSurfaceNormal
-                    ? BuildSelectedNormal(m_Color, m_Depth, m_UvSize, null) : null;
+                Texture2D normalOnly = null;
+                if (ShouldBuildSurfaceNormal)
+                {
+                    // The uploaded colour is GPU-only unless the surface keeps it readable; read it back for the relief.
+                    var readable = m_Color.isReadable ? null : SidewalkRoadAtlasSystem.Readback(m_Color, false);
+                    try { normalOnly = BuildSelectedNormal(readable ?? m_Color, m_Depth, m_UvSize, null); }
+                    finally { if (readable != null) UnityEngine.Object.Destroy(readable); }
+                }
                 RestoreMaterials();
                 if (m_Normal != null) UnityEngine.Object.Destroy(m_Normal);
                 m_Normal = normalOnly;
@@ -384,8 +395,14 @@ namespace Advanced_Graphics
                 PostprocessSurfaceColor(color, sourceColor);
                 byte[] crackMask = m_CrackCount > 0 && m_CrackOpacity > 0 ? AddCrackOverlay(color) : null;
                 if (crackMask != null) timer.Mark("cracks");
-                m_Staged = new StagedBuild { Color = color, Source = CacheSourceColor ? null : sourceColor, CrackMask = crackMask,
-                    Timer = timer, Version = m_TextureVersion };
+                m_Staged = new StagedBuild
+                {
+                    Color = color,
+                    Source = CacheSourceColor ? null : sourceColor,
+                    CrackMask = crackMask,
+                    Timer = timer,
+                    Version = m_TextureVersion
+                };
                 return false;
             }
             catch
@@ -490,16 +507,16 @@ namespace Advanced_Graphics
                 if (original.Color != null) { source = original.Color; break; }
             }
             if (source == null)
-            foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
-            {
-                if (material == null || !MatchesShader(material)) continue;
-                if (TryGetOriginal(material, out string colorSlot, out string normalSlot,
-                    out Texture candidate, out Texture candidateNormal))
+                foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
                 {
-                    source = candidate;
-                    break;
+                    if (material == null || !MatchesShader(material)) continue;
+                    if (TryGetOriginal(material, out string colorSlot, out string normalSlot,
+                        out Texture candidate, out Texture candidateNormal))
+                    {
+                        source = candidate;
+                        break;
+                    }
                 }
-            }
             if (source == null || source.width != source.height || source.width > 4096) return null;
 
             var target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
@@ -525,11 +542,11 @@ namespace Advanced_Graphics
             const int size = 1024;
             var colors = new Color32[size * size];
             for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                byte shade = (byte)Mathf.Clamp(NeutralAsphaltShade(x, y), 0f, 255f);
-                colors[y * size + x] = new Color32(shade, (byte)(shade + 1), (byte)(shade + 2), 255);
-            }
+                for (int x = 0; x < size; x++)
+                {
+                    byte shade = (byte)Mathf.Clamp(NeutralAsphaltShade(x, y), 0f, 255f);
+                    colors[y * size + x] = new Color32(shade, (byte)(shade + 1), (byte)(shade + 2), 255);
+                }
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
             texture.SetPixels32(colors);
             texture.Apply(false, false);
@@ -728,16 +745,16 @@ namespace Advanced_Graphics
                 int cy = Mathf.RoundToInt(Mathf.Lerp(y0, y1, t));
                 int reach = Mathf.CeilToInt(radius);
                 for (int dy = -reach; dy <= reach; dy++)
-                for (int dx = -reach; dx <= reach; dx++)
-                {
-                    int distance = dx * dx + dy * dy;
-                    if (distance > radius * radius) continue;
-                    int px = ((cx + dx) % size + size) % size;
-                    int py = ((cy + dy) % size + size) % size;
-                    byte opacity = (byte)(distance == 0 ? 225 : 100);
-                    int index = py * size + px;
-                    if (mask[index] < opacity) mask[index] = opacity;
-                }
+                    for (int dx = -reach; dx <= reach; dx++)
+                    {
+                        int distance = dx * dx + dy * dy;
+                        if (distance > radius * radius) continue;
+                        int px = ((cx + dx) % size + size) % size;
+                        int py = ((cy + dy) % size + size) % size;
+                        byte opacity = (byte)(distance == 0 ? 225 : 100);
+                        int index = py * size + px;
+                        if (mask[index] < opacity) mask[index] = opacity;
+                    }
             }
         }
 

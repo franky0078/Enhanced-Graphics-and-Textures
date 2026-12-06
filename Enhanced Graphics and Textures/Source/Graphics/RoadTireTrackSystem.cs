@@ -20,7 +20,9 @@ namespace Advanced_Graphics
     public partial class RoadTireTrackSystem : GameSystemBase
     {
         private const float Radius = 220f, Margin = 40f;
-        private const int MaxProjections = 320, OpacitySteps = 16;
+        private const int MaxProjections = 320, OpacitySteps = 16, MaxLaneCandidates = 128;
+        // Density slider curve: >1 spreads the low range (50 % ≈ old 24 %, 100 % ≈ old 64 %).
+        private const float DensityCurve = 1.4f, ClusterScale = 55f;
         private const CarLaneFlags TurnFlags = CarLaneFlags.TurnLeft | CarLaneFlags.TurnRight |
             CarLaneFlags.UTurnLeft | CarLaneFlags.UTurnRight | CarLaneFlags.Roundabout;
         private EntityQuery roadLanes, junctionNodes;
@@ -48,9 +50,10 @@ namespace Advanced_Graphics
             internal Matrix4x4 Matrix;
             internal Bounds Bounds;
             internal uint Variant;
-            internal uint Priority;
+            internal float Priority;
             internal float2 Direction;
             internal int Strength;
+            internal float Fade;
             internal CurveDecal Bend;
         }
 
@@ -173,18 +176,28 @@ namespace Advanced_Graphics
                     }
                     var bezier = curve.m_Bezier;
                     var random = LaneRandom(bezier);
-                    int slots = Mathf.Clamp(Mathf.CeilToInt(curve.m_Length / 8f), 1, 96);
-                    for (int slot = 0; slot < slots; slot++)
+                    float laneLength = curve.m_Length;
+                    // Random gaps instead of a fixed 8 m grid; average spacing stays about 8 m.
+                    float along = random.NextFloat(0f, 7f);
+                    for (int n = 0; n < MaxLaneCandidates; n++)
                     {
-                        float t = (slot + random.NextFloat(0.38f, 0.62f)) / slots;
-                        float length = math.min(random.NextFloat(3.2f, 7.2f), curve.m_Length / slots * 0.85f);
-                        if (TryPlace(bezier, curve.m_Length, type.Width, t, length, false, false, ref random, out var track))
-                            group.Add(track);
+                        float length = 2.6f + 6.4f * math.pow(random.NextFloat(), 1.6f);
+                        float center = along + length * 0.5f;
+                        along += length + random.NextFloat(0.4f, 5.5f);
+                        if (center >= laneLength - 0.5f) break;
+                        if (!TryPlace(bezier, laneLength, type.Width, center / laneLength, length, false, false, ref random, out var track))
+                            continue;
+                        float endDistance = math.min(center, laneLength - center);
+                        float cluster = math.smoothstep(-0.65f, 0.65f, noise.snoise(new float2(track.Position.x, track.Position.z) / ClusterScale));
+                        float weight = (0.15f + 0.85f * cluster) * (1f + 1.2f * math.saturate(1f - endDistance / 20f));
+                        // Weighted random order: busy stretches and junction approaches fill first.
+                        track.Priority = -math.log(math.max(random.NextFloat(), 1e-6f)) / weight;
+                        group.Add(track);
                     }
                 }
             }
 
-            float density = math.clamp(roadDensity / (float)Setting.MaxTireRoadDensity, 0f, 1f);
+            float density = math.pow(math.saturate(roadDensity / (float)Setting.MaxTireRoadDensity), DensityCurve);
             foreach (var group in roadGroups.Values)
             {
                 group.Sort((a, b) => a.Priority.CompareTo(b.Priority));
@@ -192,7 +205,7 @@ namespace Advanced_Graphics
                 for (int i = 0; i < group.Count && i < amount; i++)
                 {
                     var track = group[i];
-                    track.Strength = Mathf.RoundToInt(Mathf.Clamp01(amount - i) * OpacitySteps);
+                    track.Strength = math.max(1, Mathf.RoundToInt(Mathf.Clamp01(amount - i) * track.Fade * OpacitySteps));
                     if (track.Strength > 0 && HorizontalDistanceSquared(track.Position, scanCenter) <= math.square(Radius + Margin))
                         nearby.Add(track);
                 }
@@ -308,14 +321,25 @@ namespace Advanced_Graphics
             bool curved, ref Unity.Mathematics.Random random, out Track track)
         {
             track = default;
-            float lateral = width * random.NextFloat(-0.09f, 0.09f);
+            float lateral = width * random.NextFloat(-1f, 1f) * (junction ? 0.09f : 0.15f);
             uint variant = random.NextUInt();
-            uint priority = random.NextUInt();
+            float priority = random.NextFloat();
             var position = LanePosition(curve, t, lateral);
             var forward = math.normalizesafe(MathUtils.Tangent(curve, t));
             if (math.lengthsq(forward.xz) < 0.1f) return false;
 
             float trackWidth = math.min(2.4f, width * 0.7f);
+            float fade = 1f;
+            if (!junction)
+            {
+                // Slight swerve, random direction, wheel spacing and strength per mark.
+                float yaw = math.radians(3.5f) * random.NextFloat(-1f, 1f) * random.NextFloat();
+                if (random.NextBool()) yaw += math.PI;
+                math.sincos(yaw, out float sin, out float cos);
+                forward = new float3(forward.x * cos - forward.z * sin, forward.y, forward.x * sin + forward.z * cos);
+                trackWidth *= random.NextFloat(0.92f, 1.06f);
+                fade = 0.45f + 0.55f * math.sqrt(random.NextFloat());
+            }
             float endpointDistance = math.min(math.distance(position, curve.a), math.distance(position, curve.d));
             if (!curved)
             {
@@ -330,7 +354,8 @@ namespace Advanced_Graphics
                 Direction = math.normalizesafe(forward.xz),
                 Variant = variant,
                 Priority = priority,
-                Strength = OpacitySteps
+                Strength = OpacitySteps,
+                Fade = fade
             };
             if (curved)
             {

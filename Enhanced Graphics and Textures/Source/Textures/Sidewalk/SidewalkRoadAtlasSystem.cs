@@ -38,6 +38,9 @@ namespace Advanced_Graphics
         private bool m_LoggedMissing;
         private int m_BuiltShiftU, m_BuiltShiftV;
         private bool UsesSidewalkShift => !IsAlleyAtlas && !(this is ParkingRoadAtlasSystem);
+        // RoadEU asphalt columns (diagnostic red); lane seams show this base colour through the world-space asphalt.
+        private const int AsphaltRight = 273;
+        private int m_BuiltTint = 0xffffff, m_BuiltTintOpacity;
         private int CurrentShiftU => UsesSidewalkShift ? Mod.ActiveSetting?.SidewalkShiftU ?? 0 : 0;
         private int CurrentShiftV => UsesSidewalkShift ? Mod.ActiveSetting?.SidewalkShiftV ?? 0 : 0;
         private int m_CurbRevision;
@@ -118,7 +121,12 @@ namespace Advanced_Graphics
             bool curbChanged = UsesSidewalkShift && m_CurbRevision != CurbTexture.Revision;
             var color = m_Enabled ? Surface?.ActiveColorTexture : null;
             var normal = m_Enabled ? Surface?.ActiveNormalTexture : null;
-            bool tileChanged = curbChanged || m_SourceColor != color || m_SourceNormal != normal ||
+            int tint = UsesSidewalkShift ? Mod.RoadAsphalt?.ActiveFilterColor ?? 0xffffff : 0xffffff;
+            int tintOpacity = UsesSidewalkShift ? Mod.RoadAsphalt?.ActiveFilterOpacity ?? 0 : 0;
+            bool tintActive = TextureColorFilter.IsActive(tint, tintOpacity);
+            if (!tintActive) { tint = 0xffffff; tintOpacity = 0; }
+            bool tintChanged = tint != m_BuiltTint || tintOpacity != m_BuiltTintOpacity;
+            bool tileChanged = curbChanged || tintChanged || m_SourceColor != color || m_SourceNormal != normal ||
                 m_BuiltShiftU != CurrentShiftU || m_BuiltShiftV != CurrentShiftV;
             bool roadEuChanged = IsAlleyAtlas && m_RoadEuAtlasChanged;
             if (tileChanged && !m_ChangeWaited) { m_ChangeWaited = true; return; }
@@ -131,8 +139,10 @@ namespace Advanced_Graphics
             m_Dirty = false;
             m_RoadEuAtlasChanged = false;
             m_CurbRevision = CurbTexture.Revision;
-            if (!m_Enabled && !curb)
+            if (!m_Enabled && !curb && !tintActive)
             {
+                m_BuiltTint = 0xffffff;
+                m_BuiltTintOpacity = 0;
                 RestoreNow();
                 PassFinished(false);
                 return;
@@ -140,8 +150,10 @@ namespace Advanced_Graphics
 
 
             bool customTexture = Surface?.UsesCustomTexture == true;
-            if (color == null && !curb)
+            if (color == null && !curb && !tintActive)
             {
+                m_BuiltTint = 0xffffff;
+                m_BuiltTintOpacity = 0;
                 if (m_Materials.Count > 0) RestoreNow();
                 PassFinished(false);
                 return;
@@ -151,7 +163,7 @@ namespace Advanced_Graphics
             {
                 if (scaleChanged) RestoreIsolatedAlleyBatches();
                 int shiftU = CurrentShiftU, shiftV = CurrentShiftV;
-                if (curbChanged || m_SourceColor != color || m_SourceNormal != normal ||
+                if (curbChanged || tintChanged || m_SourceColor != color || m_SourceNormal != normal ||
                     m_BuiltDiagnostic != m_Diagnostic || m_BuiltCustom != customTexture ||
                     m_BuiltShiftU != shiftU || m_BuiltShiftV != shiftV || roadEuChanged)
                 {
@@ -173,6 +185,8 @@ namespace Advanced_Graphics
                     m_SourceNormal = normal;
                     m_BuiltDiagnostic = m_Diagnostic;
                     m_BuiltCustom = customTexture;
+                    m_BuiltTint = tint;
+                    m_BuiltTintOpacity = tintOpacity;
                     m_LoggedMissing = false;
                 }
 
@@ -360,6 +374,8 @@ namespace Advanced_Graphics
                     }, Math.Max(0, top - bottom));
                     if (UsesSidewalkShift && !diagnostic)
                         CurbTexture.Paint(pixels, atlas.Pixels, width, height, 273, X0, 1024, linear, SidewalkJunctionMeshSystem.RoadVPerMetre);
+                    if (UsesSidewalkShift && !diagnostic && !linear && !alleyShoulder && TextureColorFilter.IsActive(m_BuiltTint, m_BuiltTintOpacity))
+                        TintAsphaltColumns(pixels, width, height, Mathf.RoundToInt(width * (AsphaltRight / 1024f)), m_BuiltTint, m_BuiltTintOpacity);
                     if (!direct) original.SetPixels32(pixels.ToArray());
                 }
                 finally
@@ -387,6 +403,18 @@ namespace Advanced_Graphics
             finally
             {
                 if (destroyDetail && detail != null) UnityEngine.Object.Destroy(detail);
+            }
+        }
+
+        // Same multiply as the asphalt tile, so lane seams keep the road colour.
+        private static void TintAsphaltColumns(Unity.Collections.NativeArray<Color32> pixels, int width, int height, int right, int color, int opacity)
+        {
+            right = Mathf.Clamp(right, 0, width);
+            for (int y = 0; y < height; y++)
+            {
+                int row = y * width;
+                for (int x = 0; x < right; x++)
+                    pixels[row + x] = TextureColorFilter.Apply(pixels[row + x], color, opacity);
             }
         }
 
@@ -423,7 +451,7 @@ namespace Advanced_Graphics
             if (normalTile != null) SaveTexture(normalTile, Path.Combine(folder, "Sidewalk_ActiveNormal.png"), true);
             foreach (var pair in m_Materials)
             {
-                
+
                 if (pair.Key == null || !m_ColorCopies.TryGetValue(pair.Value.Color, out var copy) ||
                     pair.Key.GetTexture(ColorSlot) != copy) continue;
                 SaveTexture(copy, Path.Combine(folder, "RoadEU_AppliedSidewalk_Atlas.png"));

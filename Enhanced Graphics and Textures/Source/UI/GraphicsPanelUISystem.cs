@@ -127,25 +127,29 @@ namespace Advanced_Graphics
                     case "WearTireJunctionChance": s.WearTireJunctionChance = ClampInt(value, 0, 100); break;
                     case "WearTireJunctionAmount": s.WearTireJunctionAmount = ClampInt(value, 1, 8); break;
                     case "WearTireJunctionMode": s.WearTireJunctionMode = (Setting.TireJunctionTracks)ClampInt(value, 0, 2); break;
-                    case "WearTireOpacity": s.WearTireOpacity = ClampInt(value, 0, 100); break;
+                    case "WearTireOpacity": s.WearTireOpacity = ClampInt(value, 0, Setting.MaxTireOpacity); break;
+                    case "WearTireDepth": s.WearTireDepth = ClampInt(value, 0, 400); break;
                     case "WearEnabled": s.WearEnabled = value != 0; break;
                     case "WearHidden": s.WearHidden = value != 0; break;
                     case "WearOpacity": s.WearOpacity = ClampInt(value, 0, 300); break;
                     case "WearDepth": s.WearDepth = ClampInt(value, 0, 1000); break;
                     case "WearGloss": s.WearGloss = ClampInt(value, -1, 100); break;
                     case "WearColor": s.WearColor = ClampInt(value, 0, 16777215); s.WearColorSelected = true; break;
+                    case "WearColorOpacity": s.WearColorOpacity = ClampInt(value, 0, 100); break;
                     case "GravelWearEnabled": s.GravelWearEnabled = value != 0; break;
                     case "GravelWearHidden": s.GravelWearHidden = value != 0; break;
                     case "GravelWearOpacity": s.GravelWearOpacity = ClampInt(value, 0, 300); break;
                     case "GravelWearDepth": s.GravelWearDepth = ClampInt(value, 0, 1000); break;
                     case "GravelWearGloss": s.GravelWearGloss = ClampInt(value, -1, 100); break;
                     case "GravelWearColor": s.GravelWearColor = ClampInt(value, 0, 16777215); s.GravelWearColorSelected = true; break;
+                    case "GravelWearColorOpacity": s.GravelWearColorOpacity = ClampInt(value, 0, 100); break;
                     case "WearCracks": s.WearCracks = ClampInt(value, 0, 600); break;
                     case "WearCrackSize": s.WearCrackSize = ClampInt(value, 25, 400); break;
+                    case "WearCrackWidth": s.WearCrackWidth = ClampInt(value, 25, 400); break;
                     case "WearPotholes": s.WearPotholes = ClampInt(value, 0, 300); break;
                     case "WearPatches": s.WearPatches = ClampInt(value, 0, 300); break;
                     case "WearCrackOpacity": s.WearCrackOpacity = ClampInt(value, 0, 100); break;
-                    case "WearCrackDepth": s.WearCrackDepth = ClampInt(value, 0, 400); break;
+                    case "WearCrackDepth": s.WearCrackDepth = ClampInt(value, 0, RoadDamageSystem.MaxCrackPatchDepth); break;
                     case "WearCrackGloss": s.WearCrackGloss = ClampInt(value, -1, 100); break;
                     case "WearCrackAngle": s.WearCrackAngle = ClampInt(value, 0, 90); break;
                     case "WearCrackSpread": s.WearCrackSpread = ClampInt(value, 0, 100); break;
@@ -154,7 +158,7 @@ namespace Advanced_Graphics
                     case "WearPatchOpacity": s.WearPatchOpacity = ClampInt(value, 0, 100); break;
                     case "WearPotholeDepth": s.WearPotholeDepth = ClampInt(value, 0, 400); break;
                     case "WearPotholeGloss": s.WearPotholeGloss = ClampInt(value, -1, 100); break;
-                    case "WearPatchDepth": s.WearPatchDepth = ClampInt(value, 0, 400); break;
+                    case "WearPatchDepth": s.WearPatchDepth = ClampInt(value, 0, RoadDamageSystem.MaxCrackPatchDepth); break;
                     case "WearPatchGloss": s.WearPatchGloss = ClampInt(value, -1, 100); break;
                     case "WearPotholeAngle": s.WearPotholeAngle = ClampInt(value, 0, 90); break;
                     case "WearPatchAngle": s.WearPatchAngle = ClampInt(value, 0, 90); break;
@@ -213,7 +217,7 @@ namespace Advanced_Graphics
             "GravelWearEnabled", "GravelWearHidden", "GravelWearOpacity", "GravelWearDepth", "GravelWearGloss", "GravelWearColor" };
         private static readonly string[] DamageKeys = {
             "WearCrackColor", "WearPotholeColor", "WearPatchColor", "WearCracks", "WearPotholes", "WearPatches",
-            "WearCrackSize", "WearCrackStart", "WearCrackOpacity", "WearCrackDepth", "WearCrackGloss", "WearCrackAngle", "WearCrackSpread", "WearCrackRandom",
+            "WearCrackSize", "WearCrackWidth", "WearCrackStart", "WearCrackOpacity", "WearCrackDepth", "WearCrackGloss", "WearCrackAngle", "WearCrackSpread", "WearCrackRandom",
             "WearPotholeSize", "WearPotholeStart", "WearPotholeOpacity", "WearPotholeDepth", "WearPotholeGloss", "WearPotholeAngle", "WearPotholeSpread", "WearPotholeRandom",
             "WearPatchSize", "WearPatchStart", "WearPatchOpacity", "WearPatchDepth", "WearPatchGloss", "WearPatchAngle", "WearPatchSpread", "WearPatchRandom" };
 
@@ -236,20 +240,30 @@ namespace Advanced_Graphics
                 case "WearTireJunctionAmount": s.WearTireJunctionAmount = Setting.DefaultTireJunctionAmount; break;
                 case "WearTireJunctionMode": s.WearTireJunctionMode = Setting.TireJunctionTracks.Both; break;
                 case "WearTireOpacity": s.WearTireOpacity = Setting.DefaultTireOpacity; break;
+                case "WearTireDepth": s.WearTireDepth = Setting.DefaultTireDepth; break;
                 case "WearEnabled": s.WearEnabled = false; break;
                 case "WearHidden": s.WearHidden = false; break;
                 case "WearOpacity": s.WearOpacity = 100; break;
                 case "WearDepth": s.WearDepth = 100; break;
                 case "WearGloss": s.WearGloss = -1; break;
-                case "WearColor": s.WearColor = 16777215; s.WearColorSelected = false; break;
+                case "WearColor":
+                    s.WearColor = 16777215;
+                    s.WearColorSelected = false;
+                    s.WearColorOpacity = 100;
+                    break;
                 case "GravelWearEnabled": s.GravelWearEnabled = false; break;
                 case "GravelWearHidden": s.GravelWearHidden = false; break;
                 case "GravelWearOpacity": s.GravelWearOpacity = 100; break;
                 case "GravelWearDepth": s.GravelWearDepth = 100; break;
                 case "GravelWearGloss": s.GravelWearGloss = -1; break;
-                case "GravelWearColor": s.GravelWearColor = 16777215; s.GravelWearColorSelected = false; break;
+                case "GravelWearColor":
+                    s.GravelWearColor = 16777215;
+                    s.GravelWearColorSelected = false;
+                    s.GravelWearColorOpacity = 100;
+                    break;
                 case "WearCracks": s.WearCracks = 0; break;
                 case "WearCrackSize": s.WearCrackSize = 100; break;
+                case "WearCrackWidth": s.WearCrackWidth = 100; break;
                 case "WearPotholes": s.WearPotholes = 0; break;
                 case "WearPatches": s.WearPatches = 0; break;
                 case "WearCrackOpacity": s.WearCrackOpacity = 100; break;
@@ -330,6 +344,7 @@ namespace Advanced_Graphics
             Add(json, "WearTireJunctionAmount", s.WearTireJunctionAmount);
             Add(json, "WearTireJunctionMode", (int)s.WearTireJunctionMode);
             Add(json, "WearTireOpacity", s.WearTireOpacity);
+            Add(json, "WearTireDepth", s.WearTireDepth);
             Add(json, "WearTireCustomCount", Mod.RoadTireTracks?.CustomCount ?? 0);
             Add(json, "WearEnabled", s.WearEnabled ? 1 : 0);
             Add(json, "WearHidden", s.WearHidden ? 1 : 0);
@@ -338,15 +353,18 @@ namespace Advanced_Graphics
             Add(json, "WearGloss", s.WearGloss);
             Add(json, "WearMatches", Mod.RoadWear?.MatchCount ?? -1);
             Add(json, "WearColor", s.WearColor);
+            Add(json, "WearColorOpacity", s.WearColorOpacity);
             Add(json, "GravelWearEnabled", s.GravelWearEnabled ? 1 : 0);
             Add(json, "GravelWearHidden", s.GravelWearHidden ? 1 : 0);
             Add(json, "GravelWearOpacity", s.GravelWearOpacity);
             Add(json, "GravelWearDepth", s.GravelWearDepth);
             Add(json, "GravelWearGloss", s.GravelWearGloss);
             Add(json, "GravelWearColor", s.GravelWearColor);
+            Add(json, "GravelWearColorOpacity", s.GravelWearColorOpacity);
             Add(json, "GravelWearMatches", Mod.RoadWear?.GravelMatchCount ?? -1);
             Add(json, "WearCracks", s.WearCracks);
             Add(json, "WearCrackSize", s.WearCrackSize);
+            Add(json, "WearCrackWidth", s.WearCrackWidth);
             Add(json, "WearPotholes", s.WearPotholes);
             Add(json, "WearPatches", s.WearPatches);
             Add(json, "WearCrackOpacity", s.WearCrackOpacity);

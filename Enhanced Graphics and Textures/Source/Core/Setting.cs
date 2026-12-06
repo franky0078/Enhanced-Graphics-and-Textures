@@ -115,6 +115,9 @@ namespace Advanced_Graphics
         [SettingsUIHidden]
         public int GraphicsSettingsVersion { get; set; }
 
+        [SettingsUIHidden]
+        public int SurfaceScaleVersion { get; set; }
+
         // A separate first group provides the native divider before graphics controls.
         [SettingsUISection(MainSection, LauncherGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(TexturesDisabled))]
@@ -363,6 +366,7 @@ namespace Advanced_Graphics
         public bool WearHidden { get; set; }
         [SettingsUIHidden] public bool WearColorSelected { get; set; }
         [SettingsUIHidden] public int WearColor { get; set; } = 0xffffff;
+        [SettingsUIHidden] public int WearColorOpacity { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearOverrideDisabled))]
         [SettingsUISlider(min = 0, max = 300, step = 1, scalarMultiplier = 1)]
@@ -380,6 +384,7 @@ namespace Advanced_Graphics
         [SettingsUIHidden] public bool GravelWearHidden { get; set; }
         [SettingsUIHidden] public bool GravelWearColorSelected { get; set; }
         [SettingsUIHidden] public int GravelWearColor { get; set; } = 0xffffff;
+        [SettingsUIHidden] public int GravelWearColorOpacity { get; set; } = 100;
         [SettingsUIHidden] public int GravelWearOpacity { get; set; } = 100;
         [SettingsUIHidden] public int GravelWearGloss { get; set; } = -1;
         [SettingsUIHidden] public int GravelWearDepth { get; set; } = 100;
@@ -399,6 +404,8 @@ namespace Advanced_Graphics
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
         [SettingsUISlider(min = 25, max = 400, step = 5, scalarMultiplier = 1)]
         public int WearCrackSize { get; set; } = 100;
+        [SettingsUIHidden]
+        public int WearCrackWidth { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
         [SettingsUISlider(min = 0, max = 100, step = 5, scalarMultiplier = 1)]
@@ -409,7 +416,7 @@ namespace Advanced_Graphics
         public int WearCrackOpacity { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
-        [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
+        [SettingsUISlider(min = 0, max = RoadDamageSystem.MaxCrackPatchDepth, step = 10, scalarMultiplier = 1)]
         public int WearCrackDepth { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
@@ -481,7 +488,7 @@ namespace Advanced_Graphics
         public int WearPatchOpacity { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
-        [SettingsUISlider(min = 0, max = 400, step = 10, scalarMultiplier = 1)]
+        [SettingsUISlider(min = 0, max = RoadDamageSystem.MaxCrackPatchDepth, step = 10, scalarMultiplier = 1)]
         public int WearPatchDepth { get; set; } = 100;
         [SettingsUISection(MainSection, RoadWearGroup)]
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearDamageDisabled))]
@@ -569,8 +576,10 @@ namespace Advanced_Graphics
             WearTireJunctionMode = TireJunctionTracks.Both;
             WearTireOpacity = DefaultTireOpacity;
             WearColorSelected = false;
+            WearColorOpacity = GravelWearColorOpacity = 100;
             WearColor = 0xffffff;
-            WearOpacity = WearDepth = WearCrackSize = WearPotholeSize = WearPatchSize = 100;
+            WearOpacity = WearDepth = WearCrackSize = WearCrackWidth = WearPotholeSize = WearPatchSize = 100;
+            WearTireDepth = DefaultTireDepth;
             WearCrackOpacity = WearCrackDepth = WearPotholeOpacity = WearPotholeDepth = WearPatchOpacity = WearPatchDepth = 100;
             WearCracks = WearPotholes = WearPatches = WearCrackAngle = WearPotholeAngle = WearPatchAngle = 0;
             WearCrackGloss = WearPotholeGloss = WearPatchGloss = -1;
@@ -760,10 +769,10 @@ namespace Advanced_Graphics
             ApplyGraphicsToSystem();
             bool textures = TexturesEnabled;
             CurbTexture.Configure(CurbMode, textures ? this : null);
-            Mod.RoadGravel?.Configure((textures && RoadGravelEnabled) && (RoadGravelDetail != 0 || RoadGravelUvSizePercent != 100 ||
+            Mod.RoadGravel?.Configure((textures && RoadGravelEnabled) && (RoadGravelDetail != 0 || RoadGravelUvSizePercent != DefaultScaledUvSize ||
                 RoadGravelDepthStrengthPercent != 0 || TextureColorFilter.IsActive(RoadGravelFilterColor, RoadGravelFilterOpacityPercent) || RoadGravelUvOffsetX != 0 || RoadGravelUvOffsetY != 0 || RoadGravelUvRotation != 0), RoadGravelDetail,
                 RoadGravelDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
-                RoadGravelUvSizePercent, RoadGravelDepthStrengthPercent, 1f,
+                ScaledSlider(RoadGravelUvSizePercent, 1), ScaledSlider(RoadGravelDepthStrengthPercent, 0), 1f,
                 RoadGravelUvOffsetX, RoadGravelUvOffsetY, RoadGravelUvRotation, 0, 100, 100, 100, 50, RoadGravelFilterColor, RoadGravelFilterOpacityPercent);
             // Game 1.7 has no gravel sidewalk and no alley sidewalk surfaces any more.
             bool legacySurfaces = !SurfaceNames.SurfaceAssets;
@@ -778,7 +787,7 @@ namespace Advanced_Graphics
                 RoadCrackWidthPercent, RoadCrackOpacityPercent, RoadCrackRandomnessPercent, RoadFilterColor, RoadFilterOpacityPercent, UseCustomRoadCracks, RoadCrackDepthStrengthPercent, RoadCrackRotation, RoadCrackOffsetX, RoadCrackOffsetY);
             Mod.Sidewalk?.Configure((textures && SidewalkEnabled), SidewalkDetail, SidewalkDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
                 SidewalkUvSizePercent, SidewalkDepthStrengthPercent, SidewalkTextureTiling,
-                SidewalkUvOffsetX, SidewalkUvOffsetY, SidewalkUvRotation, SidewalkCrackCount, SidewalkCrackSizePercent,
+                SidewalkUvOffsetX, SidewalkUvOffsetY, SidewalkUvRotation, SidewalkCrackCountActive, SidewalkCrackSizePercent,
                 SidewalkCrackWidthPercent, SidewalkCrackOpacityPercent, SidewalkCrackRandomnessPercent, SidewalkFilterColor, SidewalkFilterOpacityPercent,
                 crackDepth: SidewalkCrackDepthStrengthPercent, crackRotation: SidewalkCrackRotation,
                 crackOffsetX: SidewalkCrackOffsetX, crackOffsetY: SidewalkCrackOffsetY);
@@ -795,7 +804,7 @@ namespace Advanced_Graphics
             Mod.SidewalkAtlas?.Configure((textures && SidewalkEnabled) &&
                 ((Mod.DebugBackendEnabled && DiagnoseRoadEUAtlas) || HasSidewalkEndcapChanges || SidewalkDetail != 0 || SidewalkUvSizePercent != 100 ||
                  SidewalkDepthStrengthPercent != 0 || SidewalkUvOffsetX != 0 ||
-                 SidewalkUvOffsetY != 0 || SidewalkUvRotation != 0 || SidewalkCrackCount != 0 || TextureColorFilter.IsActive(SidewalkFilterColor, SidewalkFilterOpacityPercent)),
+                 SidewalkUvOffsetY != 0 || SidewalkUvRotation != 0 || SidewalkCrackCountActive != 0 || TextureColorFilter.IsActive(SidewalkFilterColor, SidewalkFilterOpacityPercent)),
                 Mod.DebugBackendEnabled && DiagnoseRoadEUAtlas);
             Mod.RailGravel?.Configure((textures && RailGravelEnabled), RailGravelDetail,
                 RailGravelDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,

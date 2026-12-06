@@ -166,14 +166,16 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.1.7" />
+	<ModVersion Value="2.1.9" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
-
-- ui slider fixes</ChangeLog>
+	
+- fixed repeated "Footpath could not be applied" errors when changing the footpath depth
+- changed asphalt colour no longer leaves light lines along lane edges, the road centre and through junctions
+- update road tyre tracksystem for more natural placements</ChangeLog>
 
 	<!--Optional discussion link.-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/enhanced-graphics-and-textures.1943428/" />
