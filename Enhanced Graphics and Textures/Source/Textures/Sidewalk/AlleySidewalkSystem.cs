@@ -10,6 +10,17 @@ namespace Advanced_Graphics
         protected override string TextureFileName => "AlleySidewalk_BaseColor.png";
         protected override string SurfaceName => "Alley sidewalk surface";
 
+        protected override Texture OriginalColorSource(out RectInt region)
+        {
+            region = default;
+            var source = Mod.AlleySidewalkAtlas?.FindOriginalColorAtlas();
+            if (source == null || source.width > 4096 || source.height > 4096) return null;
+            int size = Mathf.Max(1, Mathf.RoundToInt(source.width * 0.23f));
+            if (size > source.height) return null;
+            region = new RectInt(0, 0, size, size);
+            return source;
+        }
+
         protected override Texture2D LoadOriginalColor()
         {
             var source = Mod.AlleySidewalkAtlas?.FindOriginalColorAtlas();

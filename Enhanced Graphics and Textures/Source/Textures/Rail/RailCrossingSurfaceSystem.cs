@@ -31,6 +31,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Rail crossings");
             var settings = Mod.ActiveSetting;
             if (settings?.HasPendingApply == true) return;
             if (settings?.TexturesEnabled != true)

@@ -140,6 +140,7 @@ namespace Advanced_Graphics
             AddTrigger("reloadGrassTexture", _ => Mod.Grass?.ReloadCustomTexture());
             AddTrigger("reloadFootpathTexture", _ => Mod.Footpath?.ReloadCustomTexture());
             AddTrigger("reloadGravelTexture", _ => Mod.RoadGravel?.ReloadCustomTexture());
+            CreateProfileBindings();
         }
 
         // Every UI action marks the states for a rebuild in the next update.
@@ -148,6 +149,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Road panel UI");
             var s = Mod.ActiveSetting;
             s?.ProcessPendingApply();
             float now = UnityEngine.Time.unscaledTime;

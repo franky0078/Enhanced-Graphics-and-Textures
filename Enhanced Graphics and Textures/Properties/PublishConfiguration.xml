@@ -66,6 +66,23 @@ In the "Road wear" tab of the texture editor:
 - Optional tire track decals for roads and intersections, with adjustable opacity. Support for up to eight custom transparent PNG decals, with an in-game reload button.
 
 
+**Texture profiles**
+
+Save the complete texture setup as a named profile and switch between profiles at any time.
+
+- A profile stores all texture-related settings: surfaces, color filters, cracks, curbs, railway crossing, road ends, road wear, damage and tire tracks, and the mipmap bias
+- Each profile has its own custom texture folder, so different cities can use different PNG textures
+- Graphics settings (details, terrain, shadows, effects, anti-aliasing, bloom/sky) stay global and are not changed by a profile
+- Unsaved changes are marked with * and can be saved or discarded
+- Deleted profiles are moved to a backup folder instead of being removed
+
+**When a texture profile is active, custom textures are read from that profile's own folder** instead:
+
+%USERPROFILE%/AppData/LocalLow/Colossal Order/Cities Skylines II/ModsData/Enhanced_Graphics_and_Textures/Profiles/Profile Name/Textures
+
+The folder-opening controls always open the folders of the active profile. A new profile starts with a copy of the current textures.
+
+
 **How to use**
 
 1. Enable the mod and load a city.
@@ -166,15 +183,15 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.1.9" />
+	<ModVersion Value="2.2.0" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
 	
-- fixed repeated "Footpath could not be applied" errors when changing the footpath depth
-- changed asphalt colour no longer leaves light lines along lane edges, the road centre and through junctions
+- add new texture profiles: save all texture settings and custom textures as named profiles, each profile has its own custom texture folder
+- performance improvements
 - update road tyre tracksystem for more natural placements</ChangeLog>
 
 	<!--Optional discussion link.-->

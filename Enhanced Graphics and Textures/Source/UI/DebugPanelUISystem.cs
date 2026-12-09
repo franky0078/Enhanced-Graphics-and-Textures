@@ -34,6 +34,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Debug panel UI");
             float now = UnityEngine.Time.unscaledTime;
             if (m_StateDirty || now >= m_StateAt)
             {

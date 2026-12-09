@@ -337,6 +337,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Junction sidewalk meshes");
             EndRendering();
             var setting = Mod.ActiveSetting;
             s_NormalOn = setting != null && setting.TexturesEnabled && setting.SidewalkJunctionOverlay;

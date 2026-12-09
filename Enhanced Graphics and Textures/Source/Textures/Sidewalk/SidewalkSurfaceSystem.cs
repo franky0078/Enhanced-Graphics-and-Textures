@@ -19,13 +19,25 @@ namespace Advanced_Graphics
         // Generated 100% matches the supplied custom texture at 50% UV size.
         protected override float UvSizeMultiplier => GetType() == typeof(SidewalkSurfaceSystem) && CurrentLevel == 1 ? 0.5f : 1f;
 
+        protected override bool SupportsAsyncBuild => GetType() == typeof(SidewalkSurfaceSystem);
+
+        protected override NormalEncoding AsyncNormalEncoding => NormalEncoding.Stabilize;
+
+        protected override int NormalReliefUvSize(int uvSize) => Mathf.RoundToInt(uvSize * UvSizeMultiplier);
+
         protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask) =>
-            base.BuildSurfaceNormal(color, depth, Mathf.RoundToInt(uvSize * UvSizeMultiplier), crackMask);
+            base.BuildSurfaceNormal(color, depth, NormalReliefUvSize(uvSize), crackMask);
+
+        protected override bool TryGetIntrinsicFilter(out int color, out int opacityPercent)
+        {
+            color = 0x8c8a8d;
+            opacityPercent = 100;
+            return GetType() == typeof(SidewalkSurfaceSystem) && CurrentLevel == 1;
+        }
 
         protected override void ApplyIntrinsicColor(Texture2D color)
         {
-            if (GetType() == typeof(SidewalkSurfaceSystem) && CurrentLevel == 1)
-                TextureColorFilter.Apply(color, 0x8c8a8d, 100);
+            if (TryGetIntrinsicFilter(out int filter, out int opacity)) TextureColorFilter.Apply(color, filter, opacity);
         }
 
         protected override void EncodeNormalPixels(Color32[] pixels)
@@ -38,6 +50,18 @@ namespace Advanced_Graphics
         // Bundled generated concrete uses the same atlas sampling as a custom PNG.
         internal bool UsesCustomTexture => CurrentLevel != 0;
         protected override int SeamBlendDivisor => UsesCustomTexture ? 64 : 8;
+
+        protected override Texture OriginalColorSource(out RectInt region)
+        {
+            region = default;
+            var atlas = Mod.SidewalkAtlas?.FindOriginalColorAtlas();
+            if (atlas == null) return null;
+            int left = Mathf.RoundToInt(atlas.width * 318f / 1024f);
+            int size = Mathf.RoundToInt(atlas.width * 759f / 1024f) - left;
+            if (size <= 0 || atlas.height < size || atlas.width > 4096 || atlas.height > 4096) return null;
+            region = new RectInt(left, 0, size, size);
+            return atlas;
+        }
 
         protected override Texture2D LoadOriginalColor()
         {
@@ -70,6 +94,8 @@ namespace Advanced_Graphics
                 RenderTexture.ReleaseTemporary(target);
             }
         }
+
+        protected override string NeutralSourceResource => "Advanced_Graphics.SidewalkConcrete_BaseColor.png";
 
         protected override Texture2D GenerateNeutralAsphalt()
         {

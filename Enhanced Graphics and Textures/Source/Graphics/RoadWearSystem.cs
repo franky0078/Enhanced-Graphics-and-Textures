@@ -78,10 +78,14 @@ namespace Advanced_Graphics
         private readonly List<(Material, Original, Texture)> pendingDiagnoses = new List<(Material, Original, Texture)>();
         private long buildStart;
         private float nextSlowLog;
+        private string pendingSlow;
+        private int pendingSlowFrames;
+        private double pendingSlowMs;
 
         protected override void OnUpdate()
         {
             if (Mod.DebugTimingLog) LogSlowFrame();
+            using var ownTime = TexturePerformance.MeasureSystem("Road wear");
             if (pendingDiagnoses.Count > 0 && building == null)
             {
                 var next = pendingDiagnoses[pendingDiagnoses.Count - 1];
@@ -296,10 +300,30 @@ namespace Advanced_Graphics
 
         private void LogSlowFrame()
         {
+            PlayerLoopTiming.Install();
+            TexturePerformance.CaptureFrameTimings();
+            string gc = TexturePerformance.GarbageCollectionsSinceLastCall();
+            if (pendingSlow != null && --pendingSlowFrames <= 0) FlushSlowFrame();
             float frame = UnityEngine.Time.unscaledDeltaTime;
-            if (frame < 0.05f || UnityEngine.Time.unscaledTime < nextSlowLog) return;
+            if (frame < 0.05f) return;
+            string notes = TexturePerformance.RecentFrameNotes(3);
+            // While textures are rebuilt every slow frame is listed, otherwise at most four per second.
+            if (notes.Length == 0 && UnityEngine.Time.unscaledTime < nextSlowLog) return;
             nextSlowLog = UnityEngine.Time.unscaledTime + 0.25f;
-            Mod.LogLater("[Timing] Slow frame: " + (frame * 1000f).ToString("0") + " ms.");
+            if (pendingSlow != null) FlushSlowFrame();
+            string own = TexturePerformance.RecentSystemTimes(3);
+            pendingSlow = "[Timing] Slow frame: " + (frame * 1000f).ToString("0") + " ms." + gc + (notes.Length > 0 ? " Texture work in recent frames: " + notes + "." : "") +
+                (own.Length > 0 ? " Mod systems: " + own + "." : " Mod systems: under 1 ms.");
+            string loop = PlayerLoopTiming.RecentText(2);
+            if (loop.Length > 0) pendingSlow += " Player loop: " + loop + ".";
+            pendingSlowMs = frame * 1000.0;
+            pendingSlowFrames = 8;
+        }
+
+        private void FlushSlowFrame()
+        {
+            Mod.LogLater(pendingSlow + TexturePerformance.FrameTimingText(pendingSlowMs));
+            pendingSlow = null;
         }
 
         private void ApplyMaterials()
@@ -618,6 +642,7 @@ namespace Advanced_Graphics
 
         protected override void OnDestroy()
         {
+            PlayerLoopTiming.Uninstall();
             Restore();
             base.OnDestroy();
         }

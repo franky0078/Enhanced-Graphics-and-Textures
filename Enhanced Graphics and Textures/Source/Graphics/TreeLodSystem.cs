@@ -51,6 +51,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Tree LOD");
             if (m_Percent == 100 && m_Original.Count == 0)
             {
                 m_Dirty = false;

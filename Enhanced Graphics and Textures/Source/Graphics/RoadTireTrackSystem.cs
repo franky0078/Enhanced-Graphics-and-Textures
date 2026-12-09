@@ -72,6 +72,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Tire tracks");
             var setting = Mod.ActiveSetting;
             if (setting == null || !setting.TexturesEnabled || !setting.WearTireTracks ||
                 setting.WearTireOpacity <= 0 || (setting.WearTireRoadDensity <= 0 && setting.WearTireJunctionChance <= 0))

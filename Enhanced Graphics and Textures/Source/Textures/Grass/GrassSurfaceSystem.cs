@@ -62,38 +62,27 @@ namespace Advanced_Graphics
             return result;
         }
 
+        protected override bool SupportsAsyncBuild => true;
+        protected override NormalEncoding AsyncNormalEncoding => NormalEncoding.GameChannels;
+
+        private Texture2D DecodedNormal()
+        {
+            if (m_DecodedNormal == null && m_OriginalNormal != null) m_DecodedNormal = DecodeGameNormal(m_OriginalNormal);
+            return m_DecodedNormal;
+        }
+
+        protected override bool PlanSurfaceNormal(int colorSize, out NormalPlan plan)
+        {
+            var decoded = CurrentLevel == 0 ? DecodedNormal() : null;
+            if (decoded == null) return base.PlanSurfaceNormal(colorSize, out plan);
+            plan = NormalPlan.FromTexture(decoded, AuthoredNormalStrength, decoded.width, "Advanced Graphics Grass Normal", false);
+            return true;
+        }
+
         protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask)
         {
             if (CurrentLevel != 0) return base.BuildSurfaceNormal(color, depth, uvSize, crackMask);
-            if (m_DecodedNormal == null && m_OriginalNormal != null)
-            {
-                var source = m_OriginalNormal;
-                var target = RenderTexture.GetTemporary(source.width, source.height, 0,
-                    RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-                var previous = RenderTexture.active;
-                Texture2D decoded = null;
-                try
-                {
-                    UnityEngine.Graphics.Blit(source, target);
-                    RenderTexture.active = target;
-                    decoded = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, true);
-                    decoded.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
-                    var pixels = decoded.GetPixels32();
-                    for (int i = 0; i < pixels.Length; i++)
-                    {
-                        var p = pixels[i];
-                        float x = p.a / 255f * 2f - 1f, y = p.g / 255f * 2f - 1f;
-                        float z = Mathf.Sqrt(Mathf.Max(0.001f, 1f - x * x - y * y));
-                        pixels[i] = new Color32(p.a, p.g, (byte)Mathf.RoundToInt(z * 127.5f + 127.5f), 255);
-                    }
-                    decoded.SetPixels32(pixels);
-                    decoded.Apply(false, false);
-                    m_DecodedNormal = decoded;
-                }
-                catch { if (decoded != null) UnityEngine.Object.Destroy(decoded); throw; }
-                finally { RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); }
-            }
-            if (m_DecodedNormal == null) return base.BuildSurfaceNormal(color, depth, uvSize, crackMask);
+            if (DecodedNormal() == null) return base.BuildSurfaceNormal(color, depth, uvSize, crackMask);
             var normal = Transform(m_DecodedNormal, true, true);
             try
             {

@@ -64,6 +64,9 @@ namespace Advanced_Graphics
         internal int ActiveFilterColor => m_Enabled && m_Color != null ? m_FilterColor : 0xffffff;
         internal int ActiveFilterOpacity => m_Enabled && m_Color != null ? m_FilterOpacityPercent : 0;
         internal Texture2D ActiveNormalTexture => m_Enabled ? m_Normal : null;
+        // Pooled tiles can come back as the same object, so readers compare these as well.
+        internal int ColorRevision { get; private set; }
+        internal int NormalRevision { get; private set; }
         private int m_Level, m_UvSize = 100, m_Depth = 100, m_OffsetX, m_OffsetY, m_Rotation;
         private float m_Tiling = 1f;
         private int m_FilterColor = 0xffffff, m_FilterOpacityPercent = 100;
@@ -171,7 +174,7 @@ namespace Advanced_Graphics
                 m_OffsetY == offsetY && m_Rotation == rotation && m_CrackCount == crackCount &&
                 m_CrackSize == crackSize && m_CrackWidth == crackWidth && m_CrackOpacity == crackOpacity &&
                 m_CrackRandomness == crackRandomness && m_FilterColor == filterColor && m_FilterOpacityPercent == filterOpacityPercent) return;
-            bool depthOnly = !TextureColorFilter.IsActive(m_FilterColor, m_FilterOpacityPercent) && !TextureColorFilter.IsActive(filterColor, filterOpacityPercent) && ReuseColorForDepthChanges && m_Color != null && !m_TextureDirty &&
+            bool depthOnly = !TextureColorFilter.IsActive(m_FilterColor, m_FilterOpacityPercent) && !TextureColorFilter.IsActive(filterColor, filterOpacityPercent) && ReuseColorForDepthChanges && m_Color != null && (!m_TextureDirty || m_NormalOnly) &&
                 m_Enabled == enabled && m_Level == level && m_Source == source && m_UvSize == uvSize &&
                 m_Tiling == tiling && m_OffsetX == offsetX && m_OffsetY == offsetY && m_Rotation == rotation &&
                 m_CrackCount == crackCount && m_CrackSize == crackSize && m_CrackWidth == crackWidth &&
@@ -228,6 +231,8 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem(SurfaceName);
+            ReleaseRetiredAsyncBuilds(false);
             if (Mod.ActiveSetting?.HasPendingApply == true) return;
             if (!m_Dirty && (!m_Enabled || ++m_Frames < PollFrames)) return;
             m_Frames = 0;
@@ -324,13 +329,44 @@ namespace Advanced_Graphics
             }
         }
 
+        private static int s_TextureFrame = -1;
+
+        // One texture start or upload per frame across all surfaces, so a profile switch is spread over several frames.
+        private bool ClaimTextureFrame()
+        {
+            int frame = UnityEngine.Time.frameCount;
+            if (s_TextureFrame == frame)
+            {
+                m_Dirty = true;
+                return false;
+            }
+            s_TextureFrame = frame;
+            return true;
+        }
+
         private bool BuildTextures()
         {
+            if (m_Async != null)
+            {
+                if (m_Async.Version == m_TextureVersion) return FinishAsyncBuild();
+                RetireAsyncBuild();
+            }
             if (m_Staged != null)
             {
-                if (m_Staged.Version == m_TextureVersion) return FinishStagedBuild();
+                if (m_Staged.Version == m_TextureVersion) return ClaimTextureFrame() && FinishStagedBuild();
                 DiscardStaged();
             }
+            if (m_OriginalReadback != null)
+            {
+                if (m_OriginalReadback.Version != m_TextureVersion || m_Level != 0) DropOriginalReadback();
+                else if (!m_OriginalReadback.Poll())
+                {
+                    m_Dirty = true;
+                    return false;
+                }
+            }
+            if (PollSourceDecode()) return false;
+            if (!ClaimTextureFrame()) return false;
             var timer = TexturePerformance.StartTimer(SurfaceName);
             m_ColorBeforeCracks = m_StampedCrackNormals = null;
             if (m_FilterOnly && m_Color != null && m_ColorBeforeFilter != null)
@@ -342,8 +378,9 @@ namespace Advanced_Graphics
                 if (filtered != null)
                 {
                     RestoreMaterials();
-                    UnityEngine.Object.Destroy(m_Color);
+                    TexturePool.Release(m_Color, false);
                     m_Color = filtered;
+                    ColorRevision++;
                     timer.Mark("filter+upload");
                     timer.Log("filter only, " + filtered.width + "px");
                     return true;
@@ -352,6 +389,7 @@ namespace Advanced_Graphics
             m_FilterOnly = false;
             if (m_NormalOnly && m_Color != null)
             {
+                if (StartAsyncNormalOnly(timer)) return false;
                 Texture2D normalOnly = null;
                 if (ShouldBuildSurfaceNormal)
                 {
@@ -361,8 +399,9 @@ namespace Advanced_Graphics
                     finally { if (readable != null) UnityEngine.Object.Destroy(readable); }
                 }
                 RestoreMaterials();
-                if (m_Normal != null) UnityEngine.Object.Destroy(m_Normal);
+                TexturePool.Release(m_Normal, true);
                 m_Normal = normalOnly;
+                NormalRevision++;
                 m_NormalOnly = false;
                 timer.Mark("normal");
                 timer.Log("depth only");
@@ -370,10 +409,24 @@ namespace Advanced_Graphics
             }
 
             var sourceColor = CacheSourceColor && m_CachedSourceLevel == m_Level ? m_CachedSourceColor : null;
-            bool sourceFromCache = sourceColor != null;
+            string sourceMark = sourceColor != null ? "source (cached)" : "source";
+            if (sourceColor == null && m_Level == 0 && m_OriginalReadback != null)
+            {
+                sourceColor = m_OriginalReadback.Result;
+                sourceMark = sourceColor != null ? "source (GPU readback, " + m_OriginalReadback.Frames + " frames)" : "source (readback failed)";
+                m_OriginalReadback.Result = null;
+                DropOriginalReadback();
+            }
+            else if (sourceColor == null && m_Level == 0 && TryStartOriginalReadback()) return false;
+            if (sourceColor == null && m_Level != 0 && m_SourceDecode != null)
+            {
+                sourceColor = TakeDecodedSource(out int frames);
+                sourceMark = sourceColor != null ? "source (background PNG, " + frames + " frames)" : "source (background PNG failed)";
+            }
+            else if (sourceColor == null && m_Level != 0 && TryStartSourceDecode()) return false;
             if (sourceColor == null) sourceColor = m_Level == 0 ? LoadOriginalColor() :
                 m_Level == 2 ? LoadCustomTexture() : GenerateNeutralAsphalt();
-            timer.Mark(sourceFromCache ? "source (cached)" : "source");
+            timer.Mark(sourceMark);
             if (sourceColor == null)
             {
                 RestoreMaterials();
@@ -387,6 +440,7 @@ namespace Advanced_Graphics
                 m_CachedSourceColor = sourceColor;
                 m_CachedSourceLevel = m_Level;
             }
+            if (StartAsyncBuild(sourceColor, timer)) return false;
             try
             {
                 // Uploaded once at the end, after all CPU steps.
@@ -469,6 +523,8 @@ namespace Advanced_Graphics
             m_Color = color;
             m_Normal = normal;
             m_ColorBeforeFilter = beforeFilter;
+            ColorRevision++;
+            NormalRevision++;
             timer.Log(color.width + "px, two frames");
             return true;
         }
@@ -499,24 +555,60 @@ namespace Advanced_Graphics
             }
         }
 
+        private Texture FindOriginalColor()
+        {
+            foreach (var original in m_Original.Values)
+                if (original.Color != null) return original.Color;
+            foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (material == null || !MatchesShader(material)) continue;
+                if (TryGetOriginal(material, out string colorSlot, out string normalSlot,
+                    out Texture candidate, out Texture candidateNormal)) return candidate;
+            }
+            return null;
+        }
+
+        // Texture and pixel region of the original colour for the GPU readback; null keeps LoadOriginalColor.
+        protected virtual Texture OriginalColorSource(out RectInt region)
+        {
+            var source = FindOriginalColor();
+            region = source != null ? new RectInt(0, 0, source.width, source.height) : default;
+            return source != null && source.width == source.height && source.width <= 4096 ? source : null;
+        }
+
+        private GpuReadback m_OriginalReadback;
+
+        private bool TryStartOriginalReadback()
+        {
+            if (!GpuReadback.Available) return false;
+            try
+            {
+                var source = OriginalColorSource(out var region);
+                m_OriginalReadback = source != null ? GpuReadback.Start(source, region) : null;
+            }
+            catch (Exception ex)
+            {
+                Mod.log.Warn(SurfaceName + ": GPU readback could not be started: " + ex.Message);
+                m_OriginalReadback = null;
+            }
+            if (m_OriginalReadback == null) return false;
+            m_OriginalReadback.Version = m_TextureVersion;
+            m_Dirty = true;
+            return true;
+        }
+
+        private void DropOriginalReadback()
+        {
+            m_OriginalReadback?.Dispose();
+            m_OriginalReadback = null;
+        }
+
+        // A texture build is queued or running; atlases made from this surface wait for it.
+        internal bool TextureBuildPending => m_Enabled && (m_TextureDirty || m_Async != null || m_Staged != null || m_OriginalReadback != null || SourceDecodePending);
+
         protected virtual Texture2D LoadOriginalColor()
         {
-            Texture source = null;
-            foreach (var original in m_Original.Values)
-            {
-                if (original.Color != null) { source = original.Color; break; }
-            }
-            if (source == null)
-                foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
-                {
-                    if (material == null || !MatchesShader(material)) continue;
-                    if (TryGetOriginal(material, out string colorSlot, out string normalSlot,
-                        out Texture candidate, out Texture candidateNormal))
-                    {
-                        source = candidate;
-                        break;
-                    }
-                }
+            var source = FindOriginalColor();
             if (source == null || source.width != source.height || source.width > 4096) return null;
 
             var target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
@@ -770,19 +862,6 @@ namespace Advanced_Graphics
             int size = source.width;
             int outputSize = Math.Min(resolutionOverride ?? size, MaximumTileResolution);
             if (size != source.height) throw new InvalidDataException("Road asphalt detail texture must be square.");
-            float shiftX = m_OffsetX * size / 100f;
-            float shiftY = m_OffsetY * size / 100f;
-            float tiling = 1f;
-            float period = size * tiling * 100f / (BakeUvSizeIntoTexture ? m_UvSize * UvSizeMultiplier : 100f);
-            float seamWidth = BlendTextureSeams ? outputSize / (float)Mathf.Max(1, SeamBlendDivisor) : 0f;
-            int rotation = TextureRotation;
-            float angle = rotation * Mathf.Deg2Rad;
-            float cosine = Mathf.Cos(angle), sine = Mathf.Sin(angle);
-            if (!BlendTextureSeams && rotation % 90 == 0)
-            {
-                cosine = Mathf.Round(cosine);
-                sine = Mathf.Round(sine);
-            }
             var texture = new Texture2D(outputSize, outputSize, TextureFormat.RGBA32, true, linear);
             try
             {
@@ -796,23 +875,7 @@ namespace Advanced_Graphics
                         fallback = PixelBuffer.Allocate(outputSize * outputSize);
                         output = fallback.Pixels;
                     }
-                    TexturePerformance.Run(new TransformRowsJob
-                    {
-                        Input = input.Pixels,
-                        Output = output,
-                        Size = size,
-                        OutputSize = outputSize,
-                        Rotation = rotation,
-                        ShiftX = shiftX,
-                        ShiftY = shiftY,
-                        Period = period,
-                        SeamWidth = seamWidth,
-                        SampleOffset = TextureSampleOffset,
-                        Cosine = cosine,
-                        Sine = sine,
-                        NormalStrength = normalStrength,
-                        Linear = linear
-                    }, outputSize);
+                    TexturePerformance.Run(CreateTransformJob(input.Pixels, output, size, outputSize, linear, normalStrength), outputSize);
                     if (!direct) texture.SetPixels32(output.ToArray());
                 }
                 finally
@@ -831,6 +894,37 @@ namespace Advanced_Graphics
                 UnityEngine.Object.Destroy(texture);
                 throw;
             }
+        }
+
+        private TransformRowsJob CreateTransformJob(NativeArray<Color32> input, NativeArray<Color32> output,
+            int size, int outputSize, bool linear, float normalStrength)
+        {
+            float tiling = 1f;
+            int rotation = TextureRotation;
+            float angle = rotation * Mathf.Deg2Rad;
+            float cosine = Mathf.Cos(angle), sine = Mathf.Sin(angle);
+            if (!BlendTextureSeams && rotation % 90 == 0)
+            {
+                cosine = Mathf.Round(cosine);
+                sine = Mathf.Round(sine);
+            }
+            return new TransformRowsJob
+            {
+                Input = input,
+                Output = output,
+                Size = size,
+                OutputSize = outputSize,
+                Rotation = rotation,
+                ShiftX = m_OffsetX * size / 100f,
+                ShiftY = m_OffsetY * size / 100f,
+                Period = size * tiling * 100f / (BakeUvSizeIntoTexture ? m_UvSize * UvSizeMultiplier : 100f),
+                SeamWidth = BlendTextureSeams ? outputSize / (float)Mathf.Max(1, SeamBlendDivisor) : 0f,
+                SampleOffset = TextureSampleOffset,
+                Cosine = cosine,
+                Sine = sine,
+                NormalStrength = normalStrength,
+                Linear = linear
+            };
         }
 
         private void RestoreMaterials()
@@ -926,21 +1020,26 @@ namespace Advanced_Graphics
 
         private void DestroyTextures()
         {
-            if (m_Color != null) UnityEngine.Object.Destroy(m_Color);
-            if (m_Normal != null) UnityEngine.Object.Destroy(m_Normal);
+            TexturePool.Release(m_Color, false);
+            TexturePool.Release(m_Normal, true);
             m_Color = m_Normal = null;
+            ColorRevision++;
+            NormalRevision++;
             m_ColorBeforeFilter = null;
             m_FilterOnly = false;
         }
 
         public void RestoreNow()
         {
+            CancelAsyncBuilds();
             DiscardStaged();
             m_NormalOnly = false;
             RestoreMaterials();
             m_Original.Clear();
             DestroyTextures();
             ClearSourceCache();
+            DropOriginalReadback();
+            DropSourceDecode();
             ClearCrackCache();
             ClearCustomNormal();
             m_ScanGate.Reset();
@@ -949,6 +1048,8 @@ namespace Advanced_Graphics
 
         private void ClearSourceCache()
         {
+            // Running builds may still read the cached source.
+            if (m_CachedSourceColor != null) WaitForAsyncSourceReaders();
             if (m_CachedSourceColor != null) UnityEngine.Object.Destroy(m_CachedSourceColor);
             m_CachedSourceColor = null;
             m_CachedSourceLevel = -1;

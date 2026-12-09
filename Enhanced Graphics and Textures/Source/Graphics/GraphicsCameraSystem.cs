@@ -18,6 +18,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Graphics camera");
             var settings = Mod.ActiveSetting;
             if (settings == null || settings.HasPendingApply || !settings.GraphicsEnabled) return;
             if (!m_Announced)

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 
 namespace Advanced_Graphics
@@ -18,6 +19,8 @@ namespace Advanced_Graphics
 
         private void ClearCustomNormal()
         {
+            // Running builds may still read the custom normal.
+            if (m_CustomNormal != null) WaitForAsyncSourceReaders();
             if (m_CustomNormal != null) UnityEngine.Object.Destroy(m_CustomNormal);
             m_CustomNormal = null;
             m_CustomNormalLoaded = false;
@@ -60,27 +63,59 @@ namespace Advanced_Graphics
         // Normalizes a custom normal map and removes its average tilt; returns that tilt in degrees.
         internal static float NormalizeCustomNormal(Color32[] pixels)
         {
-            double sumX = 0, sumY = 0;
-            for (int i = 0; i < pixels.Length; i++)
+            var buffer = new NativeArray<Color32>(pixels, Allocator.TempJob);
+            var tilt = new NativeArray<float>(2, Allocator.TempJob);
+            try
             {
-                var p = pixels[i];
-                float z = Mathf.Max(0.001f, p.b / 127.5f - 1f);
-                sumX += Mathf.Clamp((p.r / 127.5f - 1f) / z, -20f, 20f);
-                sumY += Mathf.Clamp((p.g / 127.5f - 1f) / z, -20f, 20f);
+                new NormalizeCustomNormalJob { Pixels = buffer, Tilt = tilt }.Run();
+                buffer.CopyTo(pixels);
+                return Mathf.Atan(Mathf.Sqrt(tilt[0] * tilt[0] + tilt[1] * tilt[1])) * Mathf.Rad2Deg;
             }
-            float meanX = pixels.Length > 0 ? (float)(sumX / pixels.Length) : 0f;
-            float meanY = pixels.Length > 0 ? (float)(sumY / pixels.Length) : 0f;
-            for (int i = 0; i < pixels.Length; i++)
+            finally
             {
-                var p = pixels[i];
-                float z = Mathf.Max(0.001f, p.b / 127.5f - 1f);
-                var n = new Vector3((p.r / 127.5f - 1f) / z - meanX, (p.g / 127.5f - 1f) / z - meanY, 1f).normalized;
-                pixels[i] = new Color32(
-                    (byte)Mathf.Clamp((n.x + 1f) * 127.5f, 0f, 255f),
-                    (byte)Mathf.Clamp((n.y + 1f) * 127.5f, 0f, 255f),
-                    (byte)Mathf.Clamp((n.z + 1f) * 127.5f, 0f, 255f), 255);
+                buffer.Dispose();
+                tilt.Dispose();
             }
-            return Mathf.Atan(Mathf.Sqrt(meanX * meanX + meanY * meanY)) * Mathf.Rad2Deg;
+        }
+
+        // Decodes a game normal map (X in alpha, Y in green) into a readable RGB normal texture.
+        protected static Texture2D DecodeGameNormal(Texture source)
+        {
+            var target = RenderTexture.GetTemporary(source.width, source.height, 0,
+                RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            var previous = RenderTexture.active;
+            Texture2D decoded = null;
+            try
+            {
+                UnityEngine.Graphics.Blit(source, target);
+                RenderTexture.active = target;
+                decoded = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, true);
+                decoded.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
+                if (PixelBuffer.TryWrite(decoded, out var view))
+                    TexturePerformance.Run(new DecodeGameNormalBlocksJob { Pixels = view }, DecodeGameNormalBlocksJob.Blocks(view.Length));
+                else
+                {
+                    var buffer = new NativeArray<Color32>(decoded.GetPixels32(), Allocator.TempJob);
+                    try
+                    {
+                        TexturePerformance.Run(new DecodeGameNormalBlocksJob { Pixels = buffer }, DecodeGameNormalBlocksJob.Blocks(buffer.Length));
+                        decoded.SetPixels32(buffer.ToArray());
+                    }
+                    finally { buffer.Dispose(); }
+                }
+                decoded.Apply(false, false);
+                return decoded;
+            }
+            catch
+            {
+                if (decoded != null) UnityEngine.Object.Destroy(decoded);
+                throw;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+            }
         }
 
         // Select the optional map before calling surface-specific fallback calculations.

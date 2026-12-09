@@ -697,8 +697,10 @@ namespace Advanced_Graphics
             m_ApplyPending = false;
             bool textures = m_TextureApplyPending;
             m_TextureApplyPending = false;
-            if (textures) ApplyToSystemNow();
+            var timer = TexturePerformance.StartTimer("Settings apply");
+            if (textures) ApplyToSystemNow(timer);
             else ApplyGraphicsToSystem(true);
+            timer.Log(textures ? "textures and graphics" : "graphics only");
         }
 
         // Graphics are applied only when a graphics value (or the module switch) changed, never because of texture edits.
@@ -762,13 +764,15 @@ namespace Advanced_Graphics
             }
         }
 
-        internal void ApplyToSystemNow()
+        internal void ApplyToSystemNow(TexturePerformance.Timer timer = null)
         {
             RoadTextureTiling = Math.Max(0.1f, Math.Min(8f, (float)Math.Round(RoadTextureTiling, 2)));
             CaptureTextureModeProfiles();
             ApplyGraphicsToSystem();
+            timer?.Mark("graphics");
             bool textures = TexturesEnabled;
             CurbTexture.Configure(CurbMode, textures ? this : null);
+            timer?.Mark("curb");
             Mod.RoadGravel?.Configure((textures && RoadGravelEnabled) && (RoadGravelDetail != 0 || RoadGravelUvSizePercent != DefaultScaledUvSize ||
                 RoadGravelDepthStrengthPercent != 0 || TextureColorFilter.IsActive(RoadGravelFilterColor, RoadGravelFilterOpacityPercent) || RoadGravelUvOffsetX != 0 || RoadGravelUvOffsetY != 0 || RoadGravelUvRotation != 0), RoadGravelDetail,
                 RoadGravelDetail == 2 ? RoadTextureSource.Custom : RoadTextureSource.Generated,
@@ -811,11 +815,13 @@ namespace Advanced_Graphics
                 RailGravelUvSizePercent, RailGravelDepthStrengthPercent, 1f,
                 RailGravelUvOffsetX, RailGravelUvOffsetY, RailGravelUvRotation,
                 0, 100, 100, 100, 50, RailFilterColor, RailFilterOpacityPercent);
+            timer?.Mark("surfaces");
             Mod.RoadAsphalt?.UpdateTextureSampling();
             Mod.Sidewalk?.UpdateTextureSampling();
             Mod.AlleySidewalk?.UpdateTextureSampling();
             ApplyGrassToSystem();
             ApplyFootpathToSystem();
+            timer?.Mark("grass and footpath");
             Mod.Footpath?.UpdateTextureSampling();
             Mod.Grass?.UpdateTextureSampling();
             Mod.RoadGravel?.UpdateTextureSampling();
@@ -825,6 +831,7 @@ namespace Advanced_Graphics
             Mod.SidewalkAtlas?.UpdateTextureSampling();
             Mod.AlleySidewalkAtlas?.UpdateTextureSampling();
             Mod.ParkingRoadAtlas?.UpdateTextureSampling();
+            timer?.Mark("sampling");
         }
     }
 }

@@ -36,6 +36,7 @@ namespace Advanced_Graphics
         private readonly MaterialScanGate m_ScanGate = new MaterialScanGate();
         private int m_Size = 100, m_Depth, m_Frames, m_Detail, m_OffsetX, m_OffsetY, m_Rotation;
         private Texture2D m_Tile, m_NormalTile;
+        private int m_TileRevision = -1;
         private Color32[] m_TilePixels, m_NormalTilePixels;
         private bool IsOriginal => m_Detail == 0 && m_Size == 100 && m_Depth == 0 &&
             m_OffsetX == 0 && m_OffsetY == 0 && m_Rotation == 0 && !TextureColorFilter.IsActive(m_FilterColor, m_FilterOpacityPercent);
@@ -66,11 +67,15 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Gravel shoulder");
             var tile = m_Detail == 0 ? null : Mod.GravelShoulderSurface?.ActiveColorTexture;
             var normalTile = m_Detail == 0 ? null : Mod.GravelShoulderSurface?.ActiveNormalTexture;
-            if (m_Tile != tile || m_NormalTile != normalTile)
+            var surface = Mod.GravelShoulderSurface;
+            int revision = surface != null ? surface.ColorRevision * 31 + surface.NormalRevision : 0;
+            if (m_Tile != tile || m_NormalTile != normalTile || (tile != null && revision != m_TileRevision))
             {
                 m_Tile = tile; m_NormalTile = normalTile;
+                m_TileRevision = revision;
                 m_TilePixels = tile != null ? tile.GetPixels32() : null;
                 m_NormalTilePixels = normalTile != null ? normalTile.GetPixels32() : null;
                 m_Version++; m_Dirty = true;

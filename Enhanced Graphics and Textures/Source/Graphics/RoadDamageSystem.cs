@@ -109,6 +109,7 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Road damage");
             var s = Mod.ActiveSetting;
             if (s == null || !s.TexturesEnabled || !s.WearDamageEnabled ||
                 ((s.WearCracks <= 0 || s.WearCrackOpacity <= 0) && (s.WearPotholes <= 0 || s.WearPotholeOpacity <= 0) &&

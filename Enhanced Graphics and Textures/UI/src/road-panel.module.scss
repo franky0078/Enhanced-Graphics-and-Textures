@@ -229,3 +229,43 @@
 .compactActions .wearColorButton { justify-content: center; }
 .textureActions.startActions { justify-content: flex-start; }
 .textureActions.startActions .reset { flex: 0 0 260rem; width: 260rem; max-width: 100%; min-width: 0; padding: 7rem 12rem; }
+
+// Texture profiles: profile name and buttons on the right of the header, bar above the surface tabs.
+.profileHeader { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; justify-content: flex-end; margin: 0 7rem 0 14rem; }
+.header .profileButton { flex: 0 0 auto; margin: 0 0 0 6rem; padding: 4rem 9rem; font-size: 12rem; white-space: nowrap; }
+.profileButton[aria-pressed="true"] { background-color: rgba(58, 125, 158, .95); border-color: rgba(220, 241, 255, .85); }
+.profileTitle { flex: 0 1 auto; min-width: 0; margin-right: 12rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13rem; color: #ffffff; }
+.profileTitleNone { color: #9fbccd; font-style: italic; }
+.profileBar { margin: 0 0 10rem; padding: 0 0 10rem; border-bottom: 1rem solid rgba(190, 217, 231, .22); }
+.profileRow { display: flex; align-items: center; }
+.profileActions { display: flex; flex: 0 0 auto; align-items: center; margin-left: 8rem; }
+.profileActions .reset { flex: 0 0 auto; margin: 0 0 0 6rem; padding: 5rem 10rem; white-space: nowrap; }
+.profileActions .reset:first-child { margin-left: 0; }
+.profileActions .reset:disabled { opacity: .45; pointer-events: none; }
+.profileActions .profileIcon { width: 28rem; height: 28rem; padding: 0; font-size: 17rem; }
+.profileActions .profileConfirm { padding: 5rem 10rem; background-color: rgba(150, 52, 44, .9); border-color: rgba(255, 190, 180, .8); }
+.profileSelect, .profileInput {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    height: 28rem;
+    box-sizing: border-box;
+    border: 1rem solid rgba(189, 216, 231, .55);
+    border-radius: 4rem;
+    background: rgba(12, 30, 44, .82);
+    color: #f2f8fc !important;
+    font: inherit;
+    font-size: 12rem;
+}
+.profileSelect { display: flex; align-items: center; padding: 0 8rem; cursor: pointer; text-align: left; }
+.profileSelect:hover { background: rgba(65, 111, 140, .9); }
+.profileSelectText { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.profileChevron { flex: 0 0 12rem; width: 12rem; height: 8rem; margin-left: 8rem; }
+.profileChevronOpen { transform: rotate(180deg); }
+.profileInput { padding: 2rem 8rem; pointer-events: auto; }
+.profileInput:focus { outline: 2rem solid rgba(127, 212, 250, .85); }
+.profileList { display: flex; flex-direction: column; margin-top: 4rem; border: 1rem solid rgba(189, 216, 231, .45); border-radius: 4rem; background: rgba(8, 22, 33, .95); }
+.profileList button { padding: 5rem 9rem; border: 0; background: none; color: #f2f8fc !important; font: inherit; font-size: 12rem; text-align: left; cursor: pointer; }
+.profileList button:hover { background: rgba(65, 111, 140, .9); }
+.profileList button[aria-selected="true"] { background: rgba(58, 125, 158, .7); }
+.profileMessage { margin: 7rem 0 0; color: #b9e6ff; font-size: 11rem; line-height: 1.3; }

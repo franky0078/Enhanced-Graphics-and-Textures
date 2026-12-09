@@ -28,7 +28,7 @@ namespace Advanced_Graphics
         private readonly Dictionary<Material, AtlasPair> m_Atlases = new Dictionary<Material, AtlasPair>();
         private readonly HashSet<Material> m_UnavailableAtlases = new HashSet<Material>();
         private Texture m_OriginalWorldspaceNormal;
-        private Texture2D m_GeneratedNormal;
+        private Texture2D m_GeneratedNormal, m_DecodedOriginalNormal;
 
         protected override bool BlendTextureSeams => CurrentLevel == 0;
         protected override float TextureSampleOffset => CurrentLevel != 0 ? 0f : 0.5f;
@@ -51,6 +51,7 @@ namespace Advanced_Graphics
             return matched;
         }
 
+        protected override string NeutralSourceResource => "Advanced_Graphics.RailGravel_BaseColor.png";
         protected override Texture2D GenerateNeutralAsphalt() => LoadBundledBallast(false);
 
         internal static Texture2D LoadBundledBallast(bool normal)
@@ -80,44 +81,22 @@ namespace Advanced_Graphics
             }
         }
 
-        protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask)
+        protected override bool SupportsAsyncBuild => true;
+        // The colour does not depend on the depth, so depth changes only rebuild the normal map.
+        protected override bool ReuseColorForDepthChanges => true;
+        protected override bool CacheSourceColor => true;
+        protected override NormalEncoding AsyncNormalEncoding => NormalEncoding.GameChannels;
+
+        // Level 1: bundled ballast normal; level 0: the game's normal, decoded once.
+        private Texture2D NormalSource()
         {
             if (CurrentLevel == 1)
             {
-                if (m_GeneratedNormal == null)
-                    m_GeneratedNormal = LoadBundledBallast(true);
-                var source = m_GeneratedNormal;
-                if (source != null)
-                {
-                    Texture2D transformed = null;
-                    try
-                    {
-                        transformed = Transform(source, true, true);
-                        var pixels = transformed.GetPixels32();
-                        EncodeNormalPixels(pixels);
-                        transformed.SetPixels32(pixels);
-                        transformed.Apply(true, true);
-                        transformed.name = "Advanced Graphics Rail Custom Normal";
-                        return transformed;
-                    }
-                    catch
-                    {
-                        if (transformed != null) UnityEngine.Object.Destroy(transformed);
-                        throw;
-                    }
-                }
+                if (m_GeneratedNormal == null) m_GeneratedNormal = LoadBundledBallast(true);
+                return m_GeneratedNormal;
             }
-            if (CurrentLevel == 0)
-            {
-                var original = BuildOriginalNormal();
-                if (original != null) return original;
-            }
-            int boundedDepth = Mathf.RoundToInt(100f * Mathf.Sqrt(depth / 100f));
-            return base.BuildSurfaceNormal(color, boundedDepth, 100, crackMask);
-        }
-
-        private Texture2D BuildOriginalNormal()
-        {
+            if (CurrentLevel != 0) return null;
+            if (m_DecodedOriginalNormal != null) return m_DecodedOriginalNormal;
             Texture source = m_OriginalWorldspaceNormal;
             if (source == null)
             foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
@@ -131,51 +110,42 @@ namespace Advanced_Graphics
                 }
             }
             if (source == null || source.width != source.height || source.width > 4096) return null;
+            try { m_DecodedOriginalNormal = DecodeGameNormal(source); }
+            catch (Exception ex) { Mod.log.Error(ex, "Rail original normal could not be adjusted."); }
+            return m_DecodedOriginalNormal;
+        }
 
-            var target = RenderTexture.GetTemporary(source.width, source.height, 0,
-                RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            var previous = RenderTexture.active;
-            Texture2D decoded = null, transformed = null;
+        private int BoundedDepth(int depth) => Mathf.RoundToInt(100f * Mathf.Sqrt(depth / 100f));
+
+        protected override bool PlanSurfaceNormal(int colorSize, out NormalPlan plan)
+        {
+            var source = NormalSource();
+            plan = source != null
+                ? NormalPlan.FromTexture(source, AuthoredNormalStrength, source.width,
+                    CurrentLevel == 0 ? "Advanced Graphics Rail Original Normal" : "Advanced Graphics Rail Custom Normal", false)
+                : NormalPlan.FromColor(BoundedDepth(CurrentDepth), 100, "Advanced Graphics Road Asphalt Normal", KeepTileReadable);
+            return true;
+        }
+
+        protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask)
+        {
+            var source = NormalSource();
+            if (source == null) return base.BuildSurfaceNormal(color, BoundedDepth(depth), 100, crackMask);
+            Texture2D transformed = null;
             try
             {
-                UnityEngine.Graphics.Blit(source, target);
-                RenderTexture.active = target;
-                decoded = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, true);
-                decoded.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
-                var pixels = decoded.GetPixels32();
-                for (int i = 0; i < pixels.Length; i++)
-                {
-                    var pixel = pixels[i];
-                    // The game stores tangent X in alpha and Y in green.
-                    float x = pixel.a / 255f * 2f - 1f;
-                    float y = pixel.g / 255f * 2f - 1f;
-                    float z = Mathf.Sqrt(Mathf.Max(0.001f, 1f - x * x - y * y));
-                    pixel.r = pixel.a;
-                    pixel.b = (byte)Mathf.RoundToInt(z * 127.5f + 127.5f);
-                    pixel.a = 255;
-                    pixels[i] = pixel;
-                }
-                decoded.SetPixels32(pixels);
-                decoded.Apply(false, false);
-                transformed = Transform(decoded, true, true);
-                pixels = transformed.GetPixels32();
+                transformed = Transform(source, true, true);
+                var pixels = transformed.GetPixels32();
                 EncodeNormalPixels(pixels);
                 transformed.SetPixels32(pixels);
                 transformed.Apply(true, true);
-                transformed.name = "Advanced Graphics Rail Original Normal";
+                transformed.name = CurrentLevel == 0 ? "Advanced Graphics Rail Original Normal" : "Advanced Graphics Rail Custom Normal";
                 return transformed;
             }
-            catch (Exception ex)
+            catch
             {
                 if (transformed != null) UnityEngine.Object.Destroy(transformed);
-                Mod.log.Error(ex, "Rail original normal could not be adjusted.");
-                return null;
-            }
-            finally
-            {
-                if (decoded != null) UnityEngine.Object.Destroy(decoded);
-                RenderTexture.active = previous;
-                RenderTexture.ReleaseTemporary(target);
+                throw;
             }
         }
 
@@ -239,7 +209,8 @@ namespace Advanced_Graphics
         protected override void OnSurfaceReset()
         {
             if (m_GeneratedNormal != null) UnityEngine.Object.Destroy(m_GeneratedNormal);
-            m_GeneratedNormal = null;
+            if (m_DecodedOriginalNormal != null) UnityEngine.Object.Destroy(m_DecodedOriginalNormal);
+            m_GeneratedNormal = m_DecodedOriginalNormal = null;
             foreach (var pair in m_Atlases.Values)
             {
                 if (pair.FlatColor != null) UnityEngine.Object.Destroy(pair.FlatColor);

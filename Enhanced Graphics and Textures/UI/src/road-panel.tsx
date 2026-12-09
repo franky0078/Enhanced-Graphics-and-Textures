@@ -4,6 +4,7 @@ import { useLocalization } from "cs2/l10n";
 import { Scrollable, Tooltip } from "cs2/ui";
 import styles from "./road-panel.module.scss";
 import { WearTab, WearColorKind, WearKey, damageColorKeys, setWearSetting, useWearState } from "./wear-tab";
+import { ProfileBar, ProfileMode, ProfileTitle, useProfileState } from "./profile-bar";
 
 const group = "Advanced_Graphics";
 const normalMapFlags$ = bindValue<string>(group, "normalMapFlags", "0,0,0,0,0,0,0");
@@ -205,6 +206,8 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
     const [open, setOpen] = React.useState(false);
     const [colorOpen, setColorOpen] = React.useState<"surface" | "crossing" | WearColorKind | null>(null);
     const [wearTab, setWearTab] = React.useState(false);
+    const [profileMode, setProfileMode] = React.useState<ProfileMode | null>(null);
+    const profileState = useProfileState();
     const wear = useWearState();
     const wearVisible = wear.TexturesEnabled !== 0;
     const [surface, setSurface] = React.useState<Surface>("road");
@@ -328,6 +331,12 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 event.preventDefault();
             }}>
                 <strong>{tabTitle}</strong>
+                <div className={styles.profileHeader}>
+                    <ProfileTitle state={profileState} text={text} />
+                    {(["select", "new"] as const).map(mode => <button key={mode} type="button" className={`${styles.reset} ${styles.profileButton}`}
+                        aria-pressed={profileMode === mode} onClick={() => { flushPending(); setProfileMode(previous => previous === mode ? null : mode); }}>
+                        {mode === "select" ? text("Profiles", "Profiles") : text("NewProfile", "New profile")}</button>)}
+                </div>
                 <div className={styles.headerActions}>
                     <Tooltip tooltip={text("TextureGeneralTitle", "General texture settings")}>
                         <button type="button" className={`${styles.close} ${styles.settingsButton}`} aria-label={text("TextureGeneralTitle", "General texture settings")}
@@ -344,6 +353,8 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 </div>
             </div>
             <div className={styles.textureTabs}>
+                {profileMode && <ProfileBar mode={profileMode} state={profileState} text={text}
+                    beforeAction={() => { flushPending(); edits.current = {}; }} />}
                 <div className={styles.surfaceTabs}>
                     {surfaces.filter(key => values[key].show).map(key => <div key={key} className={styles.tabGroup}>
                         <button className={[!showWear && surface === key && styles.selectedTab, titles[key].length > 13 && styles.longLabel].filter(Boolean).join(" ")} onClick={() => { flushPending(); setWearTab(false); setDraft(values[key]); setSurface(key); }}>{titles[key]}</button>

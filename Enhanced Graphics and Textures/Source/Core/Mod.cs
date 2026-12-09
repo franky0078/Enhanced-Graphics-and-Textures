@@ -13,7 +13,7 @@ namespace Advanced_Graphics
     {
         public static readonly ModLog log = new ModLog(LogManager.GetLogger("Enhanced Graphics and Textures").SetShowsErrorsInUI(false));
         // Developer builds may opt in here; a saved checkbox cannot enable diagnostics by itself.
-        internal const bool DebugMode = false;
+        internal const bool DebugMode = true;
         internal static bool DebugBackendEnabled => DebugMode && ActiveSetting?.ShowDebugWindow == true;
         // Timing reports: only in developer builds and with log output on.
         internal static bool DebugTimingLog => DebugMode && ModLog.Enabled;

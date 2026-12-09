@@ -34,6 +34,7 @@ namespace Advanced_Graphics
         private readonly Dictionary<Texture, Texture2D> m_ColorCopies = new Dictionary<Texture, Texture2D>();
         private readonly Dictionary<(Texture, Texture), Texture2D> m_NormalCopies = new Dictionary<(Texture, Texture), Texture2D>();
         private Texture2D m_SourceColor, m_SourceNormal;
+        private int m_SourceColorRevision, m_SourceNormalRevision;
         private bool m_Enabled, m_Diagnostic, m_BuiltDiagnostic, m_BuiltCustom, m_Dirty;
         private bool m_LoggedMissing;
         private int m_BuiltShiftU, m_BuiltShiftV;
@@ -113,7 +114,9 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem(IsAlleyAtlas ? "Alley sidewalk atlas" : "RoadEU sidewalk atlas");
             TexturePool.Trim();
+            ReleaseRetiredBuilds(false);
             TrackNetChanges();
             if (Mod.ActiveSetting?.HasPendingApply == true) return;
             bool scaleChanged = RefreshEndcapScale();
@@ -121,18 +124,27 @@ namespace Advanced_Graphics
             bool curbChanged = UsesSidewalkShift && m_CurbRevision != CurbTexture.Revision;
             var color = m_Enabled ? Surface?.ActiveColorTexture : null;
             var normal = m_Enabled ? Surface?.ActiveNormalTexture : null;
+            int colorRevision = Surface?.ColorRevision ?? 0, normalRevision = Surface?.NormalRevision ?? 0;
+            bool colorSame = m_SourceColor == color && (color == null || m_SourceColorRevision == colorRevision);
+            bool normalSame = m_SourceNormal == normal && (normal == null || m_SourceNormalRevision == normalRevision);
             int tint = UsesSidewalkShift ? Mod.RoadAsphalt?.ActiveFilterColor ?? 0xffffff : 0xffffff;
             int tintOpacity = UsesSidewalkShift ? Mod.RoadAsphalt?.ActiveFilterOpacity ?? 0 : 0;
             bool tintActive = TextureColorFilter.IsActive(tint, tintOpacity);
             if (!tintActive) { tint = 0xffffff; tintOpacity = 0; }
             bool tintChanged = tint != m_BuiltTint || tintOpacity != m_BuiltTintOpacity;
-            bool tileChanged = curbChanged || tintChanged || m_SourceColor != color || m_SourceNormal != normal ||
+            bool tileChanged = curbChanged || tintChanged || !colorSame || !normalSame ||
                 m_BuiltShiftU != CurrentShiftU || m_BuiltShiftV != CurrentShiftV;
             bool roadEuChanged = IsAlleyAtlas && m_RoadEuAtlasChanged;
+            if (tileChanged && WaitForSourceBuilds(Surface)) return;
             if (tileChanged && !m_ChangeWaited) { m_ChangeWaited = true; return; }
             m_ChangeWaited = false;
             bool resume = m_AtlasResume;
             m_AtlasResume = false;
+            if (resume && AtlasJobsRunning && !m_Dirty && !tileChanged && !scaleChanged && !roadEuChanged)
+            {
+                m_AtlasResume = true;
+                return;
+            }
             if (!m_Dirty && !tileChanged && !scaleChanged && !roadEuChanged && !resume && ++m_Frames < 120) return;
             m_Frames = 0;
             if (!ShouldRunPass(m_Dirty || tileChanged || scaleChanged || roadEuChanged || resume)) return;
@@ -163,18 +175,18 @@ namespace Advanced_Graphics
             {
                 if (scaleChanged) RestoreIsolatedAlleyBatches();
                 int shiftU = CurrentShiftU, shiftV = CurrentShiftV;
-                if (curbChanged || tintChanged || m_SourceColor != color || m_SourceNormal != normal ||
+                if (curbChanged || tintChanged || !colorSame || !normalSame ||
                     m_BuiltDiagnostic != m_Diagnostic || m_BuiltCustom != customTexture ||
                     m_BuiltShiftU != shiftU || m_BuiltShiftV != shiftV || roadEuChanged)
                 {
                     // The old colour may already be destroyed; Unity's != null would read it as never set.
                     bool hadSource = !ReferenceEquals(m_SourceColor, null);
-                    bool colorOnly = m_NormalCopies.Count > 0 && hadSource && m_SourceNormal == normal && !curbChanged &&
+                    bool colorOnly = m_NormalCopies.Count > 0 && hadSource && normalSame && !curbChanged &&
                         m_BuiltDiagnostic == m_Diagnostic && m_BuiltCustom == customTexture &&
                         m_BuiltShiftU == shiftU && m_BuiltShiftV == shiftV && !roadEuChanged;
                     bool soft = hadSource && m_BuiltDiagnostic == m_Diagnostic && !roadEuChanged;
                     if (TexturePerformance.LogTimings)
-                        Mod.LogLater("[Timing] " + SurfaceLabel + " atlas refresh: colour only " + colorOnly + ", soft " + soft + " (normal source same " + (m_SourceNormal == normal) +
+                        Mod.LogLater("[Timing] " + SurfaceLabel + " atlas refresh: colour only " + colorOnly + ", soft " + soft + " (normal source same " + normalSame +
                             ", curb changed " + curbChanged + ", shift same " + (m_BuiltShiftU == shiftU && m_BuiltShiftV == shiftV) + ", source set " + hadSource +
                             ", custom same " + (m_BuiltCustom == customTexture) + ", diagnostic same " + (m_BuiltDiagnostic == m_Diagnostic) + ", " + m_NormalCopies.Count + " normal atlases).");
                     if (soft) RetireAtlases(colorOnly);
@@ -183,6 +195,8 @@ namespace Advanced_Graphics
                     m_BuiltShiftV = shiftV;
                     m_SourceColor = color;
                     m_SourceNormal = normal;
+                    m_SourceColorRevision = colorRevision;
+                    m_SourceNormalRevision = normalRevision;
                     m_BuiltDiagnostic = m_Diagnostic;
                     m_BuiltCustom = customTexture;
                     m_BuiltTint = tint;
@@ -232,10 +246,13 @@ namespace Advanced_Graphics
                             Mod.LogLater("Alley sidewalk matched: " + material.name + " | " + baseColor.name);
                     }
 
+                    var entry = original;
                     if (!m_ColorCopies.TryGetValue(original.Color, out var colorCopy))
                     {
-                        colorCopy = BuildAtlas(original.Color, color, false, m_Diagnostic, customTexture,
-                            original.AlleyShoulder, original.Color);
+                        colorCopy = TakeAtlas((entry.Color, (Texture)null), built,
+                            () => ScheduleAtlas(entry.Color, color, false, m_Diagnostic, customTexture, entry.AlleyShoulder, entry.Color),
+                            () => BuildAtlas(entry.Color, color, false, m_Diagnostic, customTexture, entry.AlleyShoulder, entry.Color));
+                        if (colorCopy == null) { m_AtlasResume = true; break; }
                         m_ColorCopies.Add(original.Color, colorCopy);
                         built = true;
                     }
@@ -248,9 +265,10 @@ namespace Advanced_Graphics
                                 m_KeptNormals.Remove((original.Normal, original.Color));
                             else
                             {
-                                if (built) { m_AtlasResume = true; break; }
-                                normalCopy = BuildAtlas(original.Normal, normal, true, false, customTexture,
-                                    original.AlleyShoulder, original.Color);
+                                normalCopy = TakeAtlas((entry.Normal, entry.Color), built,
+                                    () => ScheduleAtlas(entry.Normal, normal, true, false, customTexture, entry.AlleyShoulder, entry.Color),
+                                    () => BuildAtlas(entry.Normal, normal, true, false, customTexture, entry.AlleyShoulder, entry.Color));
+                                if (normalCopy == null) { m_AtlasResume = true; break; }
                                 built = true;
                             }
                             m_NormalCopies.Add((original.Normal, original.Color), normalCopy);
@@ -273,6 +291,7 @@ namespace Advanced_Graphics
                     applied++;
                 }
                 if (m_AtlasResume) return;
+                RetirePendingAtlas();
                 ReleaseKeptNormals();
                 if (IsAlleyAtlas) applied = ApplyIsolatedAlleyBatches();
                 else if (EndcapScaleActive) ApplyIsolatedAlleyBatches(nodesOnly: true);
@@ -483,6 +502,7 @@ namespace Advanced_Graphics
         // Texture-only change: materials keep the old atlases until the new ones are set.
         private void RetireAtlases(bool keepNormals)
         {
+            RetirePendingAtlas();
             ReleaseKeptNormals();
             foreach (var copy in m_ColorCopies.Values) Retire(copy, false);
             m_ColorCopies.Clear();
@@ -512,6 +532,7 @@ namespace Advanced_Graphics
         public void RestoreNow(bool releaseSources = true, bool keepNormals = false)
         {
             bool hadMaterials = m_Materials.Count > 0;
+            RetirePendingAtlas();
             ReleaseKeptNormals();
             ResetScanGate();
             RestoreIsolatedAlleyBatches();
@@ -542,9 +563,9 @@ namespace Advanced_Graphics
             m_SourceColor = m_SourceNormal = null;
             if (releaseSources)
             {
+                CancelAtlasBuilds();
                 foreach (var copy in m_Readbacks.Values) if (copy != null) UnityEngine.Object.Destroy(copy);
                 m_Readbacks.Clear();
-                TexturePool.Clear();
             }
             else PurgeStaleReadbacks();
             if (hadMaterials) NotifyAlleyAtlas();
@@ -560,6 +581,7 @@ namespace Advanced_Graphics
                 stale.Add(pair.Key);
             }
             if (stale == null) return;
+            CancelAtlasBuilds();
             foreach (var key in stale)
             {
                 var copy = m_Readbacks[key];

@@ -69,13 +69,48 @@ namespace Advanced_Graphics
             }
             else if (mode == 2)
             {
-                pixels = ReadPng("Curb_BaseColor.png", false, out width, out height);
+                pixels = CachedPng("Curb_BaseColor.png", false, reload, out width, out height);
                 if (pixels != null && useCustomNormal)
-                {
-                    normalPixels = ReadPng("Curb_Normal.png", true, out normalWidth, out normalHeight);
-                    if (normalPixels != null) RoadSurfaceSystemBase.NormalizeCustomNormal(normalPixels);
-                }
+                    normalPixels = CachedPng("Curb_Normal.png", true, reload, out normalWidth, out normalHeight);
             }
+        }
+
+        // Decoded curb PNGs stay cached while the file is unchanged, so profile switches do not decode them again.
+        private sealed class CachedTile
+        {
+            internal string Path;
+            internal DateTime Written;
+            internal long Length;
+            internal Color32[] Pixels;
+            internal int Width, Height;
+        }
+
+        private static readonly CachedTile[] s_Cache = new CachedTile[2];
+
+        private static Color32[] CachedPng(string name, bool normal, bool reload, out int w, out int h)
+        {
+            string path = Path.Combine(Folder, name);
+            var file = new FileInfo(path);
+            var cached = s_Cache[normal ? 1 : 0];
+            if (!reload && cached != null && file.Exists && cached.Path == path &&
+                cached.Written == file.LastWriteTimeUtc && cached.Length == file.Length)
+            {
+                w = cached.Width;
+                h = cached.Height;
+                return cached.Pixels;
+            }
+            var result = ReadPng(name, normal, out w, out h);
+            if (result != null && normal) RoadSurfaceSystemBase.NormalizeCustomNormal(result);
+            s_Cache[normal ? 1 : 0] = result == null ? null : new CachedTile
+            {
+                Path = path,
+                Written = file.Exists ? file.LastWriteTimeUtc : default,
+                Length = file.Exists ? file.Length : 0,
+                Pixels = result,
+                Width = w,
+                Height = h
+            };
+            return result;
         }
 
         private static Color32[] ReadPng(string name, bool normal, out int w, out int h)
@@ -123,90 +158,68 @@ namespace Advanced_Graphics
         internal static void Paint(NativeArray<Color32> atlas, NativeArray<Color32> source,
             int w, int h, int start, int end, int reference, bool normal, float vPerMetre)
         {
-            if (!Active || (normal && !NeedsNormal)) return;
+            var owned = new System.Collections.Generic.List<NativeArray<Color32>>();
+            try
+            {
+                if (TryCreatePaintJob(atlas, source, w, h, start, end, reference, normal, vPerMetre, owned, out var job))
+                    TexturePerformance.Run(job, h);
+            }
+            finally { foreach (var array in owned) array.Dispose(); }
+        }
+
+        // The tile arrays are copied into owned arrays, so a later Configure cannot change them under a running job.
+        internal static bool TryCreatePaintJob(NativeArray<Color32> atlas, NativeArray<Color32> source,
+            int w, int h, int start, int end, int reference, bool normal, float vPerMetre,
+            System.Collections.Generic.List<NativeArray<Color32>> owned, out CurbPaintRowsJob job)
+        {
+            job = default;
+            if (!Active || (normal && !NeedsNormal)) return false;
             int left = Mathf.RoundToInt(w * (start / (float)reference));
             int span = Mathf.RoundToInt(w * (end / (float)reference)) - left;
-            if (span <= 0) return;
-
+            if (span <= 0) return false;
             bool original = currentMode == 0;
             int tw = original ? span : width;
             int th = original ? h : height;
             int repeats = original ? 1 : Mathf.Max(1, Mathf.RoundToInt(h * (tw / (float)th) / span));
             float angle = rotation * Mathf.Deg2Rad;
-            float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
-            float scale = 100f / size;
-            float strength = depth / 100f;
-            // Whole repeats keep the groove continuous across the atlas wrap.
+            var tile = new NativeArray<Color32>(!original && pixels != null ? pixels : new Color32[1], Allocator.Persistent);
+            owned.Add(tile);
+            bool hasNormalTile = !original && normalPixels != null;
+            var normalTile = new NativeArray<Color32>(hasNormalTile ? normalPixels : new Color32[1], Allocator.Persistent);
+            owned.Add(normalTile);
             float jointWeight = jointOpacity / 100f;
-            int joints = jointSpacingCm > 0 && jointOpacity > 0 ? Mathf.Max(1, Mathf.RoundToInt(100f / (jointSpacingCm * vPerMetre))) : 0;
-            float halfWidth = Mathf.Max(1.5f, 0.014f * h * vPerMetre);
-            for (int y = 0; y < h; y++)
+            job = new CurbPaintRowsJob
             {
-                float shade = 1f, jointSlope = 0f;
-                if (joints > 0)
-                {
-                    float phase = (y + 0.5f) * joints / h;
-                    float distance = (phase - Mathf.Round(phase)) * h / joints;
-                    float t = Mathf.Clamp01(Mathf.Abs(distance) / halfWidth);
-                    shade = Mathf.Lerp(1f - 0.40f * jointWeight, 1f, t * t * (3f - 2f * t));
-                    jointSlope = -Mathf.Sign(distance) * 3.6f * jointWeight * t * (1f - t);
-                }
-                float v = ((y + 0.5f) * repeats / h - 0.5f) * th * scale;
-                for (int x = 0; x < span; x++)
-                {
-                    float u = ((x + 0.5f) / span - 0.5f) * tw * scale;
-                    float tileX = cos * u + sin * v + (0.5f + offsetX / 100f) * tw;
-                    float tileY = -sin * u + cos * v + (0.5f + offsetY / 100f) * th;
-                    int tx = Wrap(Mathf.FloorToInt(tileX), tw);
-                    int ty = Wrap(Mathf.FloorToInt(tileY), th);
-                    int i = y * w + left + x;
-                    var dest = atlas[i];
-                    var sample = original ? source[ty * w + left + tx] : pixels[ty * tw + tx];
-                    if (!normal)
-                    {
-                        sample = TextureColorFilter.Apply(sample, tint, opacity);
-                        if (shade < 1f)
-                        {
-                            sample.r = (byte)Mathf.RoundToInt(sample.r * shade);
-                            sample.g = (byte)Mathf.RoundToInt(sample.g * shade);
-                            sample.b = (byte)Mathf.RoundToInt(sample.b * shade);
-                        }
-                        sample.a = dest.a;
-                        atlas[i] = sample;
-                        continue;
-                    }
-
-                    // Road atlases: tangent X in alpha, Y in green; red and blue of the destination stay.
-                    float nx, ny, nz;
-                    if (original)
-                    {
-                        nx = sample.a / 127.5f - 1f;
-                        ny = sample.g / 127.5f - 1f;
-                        nz = Mathf.Sqrt(Mathf.Max(0.0001f, 1f - nx * nx - ny * ny));
-                    }
-                    else if (normalPixels != null)
-                    {
-                        int normalX = Wrap(Mathf.FloorToInt(tileX / tw * normalWidth), normalWidth);
-                        int normalY = Wrap(Mathf.FloorToInt(tileY / th * normalHeight), normalHeight);
-                        var n = normalPixels[normalY * normalWidth + normalX];
-                        nx = n.r / 127.5f - 1f;
-                        ny = n.g / 127.5f - 1f;
-                        nz = Mathf.Max(0.001f, n.b / 127.5f - 1f);
-                    }
-                    else
-                    {
-                        nx = Luminance(pixels[ty * tw + Wrap(tx - 1, tw)]) - Luminance(pixels[ty * tw + Wrap(tx + 1, tw)]);
-                        ny = Luminance(pixels[Wrap(ty - 1, th) * tw + tx]) - Luminance(pixels[Wrap(ty + 1, th) * tw + tx]);
-                        nz = 1f;
-                    }
-                    float dx = cos * nx - sin * ny;
-                    float dy = sin * nx + cos * ny + jointSlope * nz;
-                    float k = strength / Mathf.Sqrt((dx * dx + dy * dy) * strength * strength + nz * nz);
-                    dest.a = Encode(dx * k);
-                    dest.g = Encode(dy * k);
-                    atlas[i] = dest;
-                }
-            }
+                Atlas = atlas,
+                Source = source,
+                Tile = tile,
+                NormalTile = normalTile,
+                Original = original,
+                Normal = normal,
+                HasNormalTile = hasNormalTile,
+                Width = w,
+                Height = h,
+                Left = left,
+                Span = span,
+                TileWidth = tw,
+                TileHeight = th,
+                Repeats = repeats,
+                // Whole repeats keep the groove continuous across the atlas wrap.
+                Joints = jointSpacingCm > 0 && jointOpacity > 0 ? Mathf.Max(1, Mathf.RoundToInt(100f / (jointSpacingCm * vPerMetre))) : 0,
+                NormalWidth = hasNormalTile ? normalWidth : 1,
+                NormalHeight = hasNormalTile ? normalHeight : 1,
+                Tint = tint,
+                Opacity = opacity,
+                Cos = Mathf.Cos(angle),
+                Sin = Mathf.Sin(angle),
+                Scale = 100f / size,
+                Strength = depth / 100f,
+                JointWeight = jointWeight,
+                HalfWidth = Mathf.Max(1.5f, 0.014f * h * vPerMetre),
+                OffsetU = offsetX / 100f,
+                OffsetV = offsetY / 100f
+            };
+            return true;
         }
 
         private static byte Encode(float component) =>

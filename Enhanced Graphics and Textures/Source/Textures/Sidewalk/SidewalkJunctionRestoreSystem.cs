@@ -13,6 +13,10 @@ namespace Advanced_Graphics
             m_Meshes = World.GetOrCreateSystemManaged<SidewalkJunctionMeshSystem>();
         }
 
-        protected override void OnUpdate() => m_Meshes.EndRendering();
+        protected override void OnUpdate()
+        {
+            using var ownTime = TexturePerformance.MeasureSystem("Junction restore");
+            m_Meshes.EndRendering();
+        }
     }
 }

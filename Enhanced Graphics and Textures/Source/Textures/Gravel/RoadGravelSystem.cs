@@ -85,6 +85,23 @@ namespace Advanced_Graphics
             return result;
         }
 
+        protected override bool SupportsAsyncBuild => true;
+        protected override NormalEncoding AsyncNormalEncoding => NormalEncoding.GameChannels;
+
+        protected override bool PlanSurfaceNormal(int colorSize, out NormalPlan plan)
+        {
+            Texture2D source = null;
+            if (CurrentLevel <= 1)
+            {
+                try { source = GetCachedNormalSource(); }
+                catch (Exception ex) { Mod.log.Error(ex, "Road gravel original normal could not be adjusted."); }
+            }
+            plan = source != null
+                ? NormalPlan.FromTexture(source, AuthoredNormalStrength, source.width, "Advanced Graphics Road Gravel Original Normal", KeepTileReadable)
+                : NormalPlan.FromColor(Mathf.RoundToInt(DepthGain * 100f * Mathf.Sqrt(CurrentDepth / 100f)), 100, "Advanced Graphics Road Asphalt Normal", KeepTileReadable);
+            return true;
+        }
+
         protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask)
         {
             if (CurrentLevel <= 1)
@@ -134,33 +151,7 @@ namespace Advanced_Graphics
                     { source = candidate; break; }
                 }
                 if (source == null || source.width != source.height || source.width > 4096) return null;
-                var target = RenderTexture.GetTemporary(source.width, source.height, 0,
-                    RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-                var previous = RenderTexture.active;
-                Texture2D decoded = null;
-                try
-                {
-                    UnityEngine.Graphics.Blit(source, target);
-                    RenderTexture.active = target;
-                    decoded = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, true);
-                    decoded.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
-                    var pixels = decoded.GetPixels32();
-                    for (int i = 0; i < pixels.Length; i++)
-                    {
-                        var pixel = pixels[i];
-                        float x = pixel.a / 255f * 2f - 1f, y = pixel.g / 255f * 2f - 1f;
-                        float z = Mathf.Sqrt(Mathf.Max(0.001f, 1f - x * x - y * y));
-                        pixel.r = pixel.a;
-                        pixel.b = (byte)Mathf.RoundToInt(z * 127.5f + 127.5f);
-                        pixel.a = 255;
-                        pixels[i] = pixel;
-                    }
-                    decoded.SetPixels32(pixels);
-                    decoded.Apply(false, false);
-                    m_DecodedNormalSource = decoded;
-                }
-                catch { if (decoded != null) UnityEngine.Object.Destroy(decoded); throw; }
-                finally { RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); }
+                m_DecodedNormalSource = DecodeGameNormal(source);
             }
             if (CurrentLevel != 1) return m_DecodedNormalSource;
             if (m_RepeatedNormalSource == null)

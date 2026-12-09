@@ -14,8 +14,14 @@ namespace Advanced_Graphics
 
         protected override float UvSizeMultiplier => SurfaceNames.SurfaceAssets && CurrentLevel != 0 ? SurfaceAssetUvFactor : 1f;
 
+        protected override bool SupportsAsyncBuild => true;
+
+        protected override NormalEncoding AsyncNormalEncoding => NormalEncoding.Stabilize;
+
+        protected override int NormalReliefUvSize(int uvSize) => Mathf.Max(1, Mathf.RoundToInt(uvSize * UvSizeMultiplier));
+
         protected override Texture2D BuildSurfaceNormal(Texture2D color, int depth, int uvSize, byte[] crackMask) =>
-            base.BuildSurfaceNormal(color, depth, Mathf.Max(1, Mathf.RoundToInt(uvSize * UvSizeMultiplier)), crackMask);
+            base.BuildSurfaceNormal(color, depth, NormalReliefUvSize(uvSize), crackMask);
 
         protected override void EncodeNormalPixels(Color32[] pixels)
         {

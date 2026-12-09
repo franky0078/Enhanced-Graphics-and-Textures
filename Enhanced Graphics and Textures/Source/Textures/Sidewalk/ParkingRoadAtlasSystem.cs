@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Game.Prefabs;
+using Unity.Jobs;
 using UnityEngine;
 
 namespace Advanced_Graphics
@@ -43,6 +44,7 @@ namespace Advanced_Graphics
         private readonly Dictionary<Texture, Texture2D> m_ParkingColors = new Dictionary<Texture, Texture2D>();
         private readonly Dictionary<(Texture, Texture), Texture2D> m_ParkingNormals = new Dictionary<(Texture, Texture), Texture2D>();
         private Texture2D m_AsphaltColor, m_AsphaltNormal, m_SidewalkColor, m_SidewalkNormal;
+        private int m_AsphaltRevision, m_AsphaltNormalRevision, m_SidewalkRevision, m_SidewalkNormalRevision;
         private int m_ParkingCurbRevision;
         private int m_ParkingFrames;
         private readonly Dictionary<(Texture, Texture), Texture2D> m_KeptNormals = new Dictionary<(Texture, Texture), Texture2D>();
@@ -76,9 +78,13 @@ namespace Advanced_Graphics
 
         protected override void OnUpdate()
         {
+            using var ownTime = TexturePerformance.MeasureSystem("Parking road atlas");
             TexturePool.Trim();
+            ReleaseRetiredBuilds(false);
             TrackNetChanges();
             var settings = Mod.ActiveSetting;
+            // Profile values are already set while the surfaces are configured only when the queued apply runs.
+            if (settings?.HasPendingApply == true) return;
             var asphaltColor = Mod.RoadAsphalt?.ActiveColorTexture;
             var asphaltNormal = asphaltColor != null ? Mod.RoadAsphalt?.ActiveNormalTexture : null;
             float parkingScaleFactor = settings?.ParkingTextureScaleFactor ?? 1f;
@@ -92,9 +98,14 @@ namespace Advanced_Graphics
             bool scaleChanged = RefreshEndcapScale();
             float sidewalkScaleU = settings?.ParkingSidewalkScaleU ?? 1f, sidewalkScaleV = settings?.ParkingSidewalkScaleV ?? 1f;
             bool sidewalkCustom = Mod.Sidewalk?.UsesCustomTexture == true;
+            int asphaltRevision = Mod.RoadAsphalt?.ColorRevision ?? 0, asphaltNormalRevision = Mod.RoadAsphalt?.NormalRevision ?? 0;
+            int sidewalkRevision = Mod.Sidewalk?.ColorRevision ?? 0, sidewalkNormalRevision = Mod.Sidewalk?.NormalRevision ?? 0;
+            bool asphaltNormalSame = m_AsphaltNormal == asphaltNormal && (asphaltNormal == null || m_AsphaltNormalRevision == asphaltNormalRevision);
+            bool sidewalkNormalSame = m_SidewalkNormal == sidewalkNormal && (sidewalkNormal == null || m_SidewalkNormalRevision == sidewalkNormalRevision);
+            bool colorsSame = m_AsphaltColor == asphaltColor && (asphaltColor == null || m_AsphaltRevision == asphaltRevision) &&
+                m_SidewalkColor == sidewalkColor && (sidewalkColor == null || m_SidewalkRevision == sidewalkRevision);
             bool changed = m_ParkingCurbRevision != CurbTexture.Revision || !Mathf.Approximately(sidewalkScaleU, m_SidewalkScaleU) || !Mathf.Approximately(sidewalkScaleV, m_SidewalkScaleV) ||
-                sidewalkCustom != m_SidewalkCustom || m_AsphaltColor != asphaltColor || m_AsphaltNormal != asphaltNormal ||
-                m_SidewalkColor != sidewalkColor || m_SidewalkNormal != sidewalkNormal ||
+                sidewalkCustom != m_SidewalkCustom || !colorsSame || !asphaltNormalSame || !sidewalkNormalSame ||
                 (asphaltColor != null && (!Mathf.Approximately(m_ParkingScaleFactor, parkingScaleFactor) ||
                     !Mathf.Approximately(m_ParkingDepthFactor, parkingDepthFactor)));
             int cornerVersion = SidewalkJunctionMeshSystem.ParkingCornerVersion;
@@ -104,10 +115,16 @@ namespace Advanced_Graphics
                 m_ParkingFrames = Mathf.Max(m_ParkingFrames, 110);
                 m_CornersChanged = true;
             }
+            if (changed && WaitForSourceBuilds(Mod.RoadAsphalt, Mod.Sidewalk)) return;
             if (changed && m_ChangeWait < ChangeDelayFrames) { m_ChangeWait++; return; }
             m_ChangeWait = 0;
             bool resume = m_Resume;
             m_Resume = false;
+            if (resume && AtlasJobsRunning && !changed && !scaleChanged)
+            {
+                m_Resume = true;
+                return;
+            }
             if (!changed && !scaleChanged && !resume && ++m_ParkingFrames < 120) return;
             m_ParkingFrames = 0;
             if (!ShouldRunPass(changed || scaleChanged || m_CornersChanged || resume)) return;
@@ -117,7 +134,7 @@ namespace Advanced_Graphics
             {
                 bool colorOnly = m_ParkingNormals.Count > 0 && m_ParkingCurbRevision == CurbTexture.Revision &&
                     Mathf.Approximately(sidewalkScaleU, m_SidewalkScaleU) && Mathf.Approximately(sidewalkScaleV, m_SidewalkScaleV) &&
-                    sidewalkCustom == m_SidewalkCustom && m_AsphaltNormal == asphaltNormal && m_SidewalkNormal == sidewalkNormal &&
+                    sidewalkCustom == m_SidewalkCustom && asphaltNormalSame && sidewalkNormalSame &&
                     (asphaltColor != null) == !ReferenceEquals(m_AsphaltColor, null) && (sidewalkColor != null) == !ReferenceEquals(m_SidewalkColor, null) &&
                     Mathf.Approximately(m_ParkingScaleFactor, parkingScaleFactor) && Mathf.Approximately(m_ParkingDepthFactor, parkingDepthFactor);
                 RetireParkingTextures(colorOnly);
@@ -128,6 +145,10 @@ namespace Advanced_Graphics
                 m_AsphaltNormal = asphaltNormal;
                 m_SidewalkColor = sidewalkColor;
                 m_SidewalkNormal = sidewalkNormal;
+                m_AsphaltRevision = asphaltRevision;
+                m_AsphaltNormalRevision = asphaltNormalRevision;
+                m_SidewalkRevision = sidewalkRevision;
+                m_SidewalkNormalRevision = sidewalkNormalRevision;
                 m_ParkingScaleFactor = parkingScaleFactor;
                 m_ParkingDepthFactor = parkingDepthFactor;
                 m_SidewalkScaleU = sidewalkScaleU;
@@ -168,9 +189,13 @@ namespace Advanced_Graphics
                     }
                     if (material.GetTexture(ParkingColorSlot) != original.Color ||
                         (original.Normal != null && material.GetTexture(ParkingNormalSlot) != original.Normal)) continue;
+                    var entry = original;
                     if (!m_ParkingColors.TryGetValue(original.Color, out var colorCopy))
                     {
-                        colorCopy = BuildParkingAtlas(original.Color, false);
+                        colorCopy = TakeAtlas((entry.Color, (Texture)null), built,
+                            () => ScheduleParkingAtlas(entry.Color, false, null),
+                            () => BuildParkingAtlas(entry.Color, false));
+                        if (colorCopy == null) { m_Resume = true; break; }
                         m_ParkingColors.Add(original.Color, colorCopy);
                         built = true;
                     }
@@ -181,8 +206,10 @@ namespace Advanced_Graphics
                             m_KeptNormals.Remove((original.Normal, original.Color));
                         else
                         {
-                            if (built) { m_Resume = true; break; }
-                            normalCopy = BuildParkingAtlas(original.Normal, true, original.Color);
+                            normalCopy = TakeAtlas((entry.Normal, entry.Color), built,
+                                () => ScheduleParkingAtlas(entry.Normal, true, entry.Color),
+                                () => BuildParkingAtlas(entry.Normal, true, entry.Color));
+                            if (normalCopy == null) { m_Resume = true; break; }
                             built = true;
                         }
                         m_ParkingNormals.Add((original.Normal, original.Color), normalCopy);
@@ -196,6 +223,7 @@ namespace Advanced_Graphics
                     }
                 }
                 if (m_Resume) return;
+                RetirePendingAtlas();
                 int applied = ApplyIsolatedAlleyBatches();
                 ReleaseKeptNormals();
                 ReleaseRetired();
@@ -303,6 +331,106 @@ namespace Advanced_Graphics
                 return result;
             }
             catch { UnityEngine.Object.Destroy(result); throw; }
+        }
+
+        private AtlasBuild ScheduleParkingAtlas(Texture source, bool linear, Texture referenceColor)
+        {
+            var timer = TexturePerformance.StartTimer("Parking road atlas " + (linear ? "normal" : "color"));
+            if (!m_ParkingReadbacks.TryGetValue(source, out var cached))
+            {
+                cached = ReadParkingTexture(source, linear);
+                m_ParkingReadbacks.Add(source, cached);
+                timer.Mark("atlas readback");
+            }
+            var target = TexturePool.Get(cached.width, cached.height, linear, out bool reused);
+            var build = NewAtlasBuild(target, linear, timer);
+            if (build == null)
+            {
+                TexturePool.Release(target, linear);
+                return null;
+            }
+            timer.Mark(reused ? "texture reused" : "texture new");
+            try
+            {
+                int width = target.width, height = target.height;
+                var pixels = build.Views[0];
+                var original = build.Read(cached);
+                JobHandle handle = new CopyColorBlocksJob { From = original, To = pixels }
+                    .Schedule(CopyColorBlocksJob.Blocks(pixels.Length), 1);
+                float referenceAspect = (referenceColor ?? source).height / (float)(referenceColor ?? source).width;
+                if (m_AsphaltColor != null)
+                    handle = ScheduleParkingStrip(build, width, height, 0, ParkingEnd,
+                        linear ? m_AsphaltNormal : m_AsphaltColor, linear, AsphaltRepeatsPerAtlas * m_ParkingScaleFactor, referenceAspect, m_ParkingDepthFactor,
+                        AsphaltRepeatsPerAtlas * m_ParkingScaleFactor * ParkingUPerMetre / ParkingVPerMetre, handle);
+                bool measure = false;
+                if (m_SidewalkColor == null) SidewalkPatternRepeatsU = SidewalkPatternRepeatsV = 0f;
+                if (m_SidewalkColor != null)
+                {
+                    float repeatsV = m_SidewalkCustom ? 1f / ((32f / 5f) * ParkingVPerMetre) : SidewalkRepeatsV;
+                    SidewalkPatternRepeatsU = SidewalkRepeatsU * m_SidewalkScaleU;
+                    SidewalkPatternRepeatsV = repeatsV * m_SidewalkScaleV;
+                    handle = ScheduleParkingStrip(build, width, height, SidewalkStart, SidewalkEnd,
+                        linear ? m_SidewalkNormal : m_SidewalkColor, linear, SidewalkRepeatsU * m_SidewalkScaleU, 1f, 1f, repeatsV * m_SidewalkScaleV, handle);
+                    measure = !linear;
+                }
+                else SidewalkRepeatShiftRight = SidewalkRepeatShiftLeft = 0f;
+                // The curb columns lie between both strips, so measuring after the curb paint gives the same shifts.
+                if (CurbTexture.TryCreatePaintJob(pixels, original, width, height, ParkingEnd, SidewalkStart, ReferenceWidth, linear,
+                        ParkingVPerMetre, build.Arrays, out var curb))
+                    handle = curb.Schedule(height, 8, handle);
+                if (build.MipJobs) handle = TexturePerformance.ScheduleMips(build.Views, width, height, handle);
+                build.Scheduled(handle);
+                var wrapU = source.wrapModeU;
+                build.Finish = b =>
+                {
+                    if (measure)
+                    {
+                        MeasureRepeatShifts(b.Views[0], b.Width, b.Height);
+                        b.Timer.Mark("repeat shift");
+                    }
+                    b.Texture.name = "Enhanced Graphics and Textures Parking road " + (linear ? "Normal" : "Color");
+                    b.Texture.wrapModeU = wrapU;
+                    b.Texture.wrapModeV = TextureWrapMode.Repeat;
+                };
+                timer.Mark("schedule");
+                return build;
+            }
+            catch
+            {
+                build.Release();
+                throw;
+            }
+        }
+
+        private static JobHandle ScheduleParkingStrip(AtlasBuild build, int width, int height, int referenceLeft, int referenceRight,
+            Texture2D tile, bool linear, float repeatsPerAtlas, float referenceAspect, float normalStrength, float repeatsPerV, JobHandle dependency)
+        {
+            var readable = tile;
+            if (tile != null && !tile.isReadable)
+            {
+                readable = ReadParkingTexture(tile, linear);
+                build.OwnedTextures.Add(readable);
+            }
+            var detail = readable != null ? build.Read(readable) : build.Own(new Unity.Collections.NativeArray<Color32>(1, Unity.Collections.Allocator.Persistent));
+            int left = Mathf.RoundToInt(width * referenceLeft / (float)ReferenceWidth);
+            int right = Mathf.RoundToInt(width * referenceRight / (float)ReferenceWidth);
+            return new ParkingStripRowsJob
+            {
+                Pixels = build.Views[0],
+                Detail = detail,
+                HasDetail = readable != null,
+                Linear = linear,
+                Width = width,
+                Height = height,
+                Left = left,
+                Right = right,
+                DetailWidth = readable != null ? readable.width : 1,
+                DetailHeight = readable != null ? readable.height : 1,
+                ReferenceLeftU = referenceLeft / (float)ReferenceWidth,
+                RepeatsPerAtlas = repeatsPerAtlas,
+                VRepeats = float.IsNaN(repeatsPerV) ? referenceAspect * repeatsPerAtlas : repeatsPerV,
+                NormalStrength = normalStrength
+            }.Schedule(height, 8, dependency);
         }
 
         private static void MeasureRepeatShifts(Unity.Collections.NativeArray<Color32> pixels, int width, int height)
@@ -553,6 +681,7 @@ namespace Advanced_Graphics
 
         public void RestoreParkingNow(bool releaseSources = true, bool keepNormals = false)
         {
+            RetirePendingAtlas();
             ResetScanGate();
             RestoreIsolatedAlleyBatches();
             m_ParkingMaterials.Clear();
@@ -569,9 +698,9 @@ namespace Advanced_Graphics
             m_AsphaltColor = m_AsphaltNormal = m_SidewalkColor = m_SidewalkNormal = null;
             if (releaseSources)
             {
+                CancelAtlasBuilds();
                 foreach (var copy in m_ParkingReadbacks.Values) if (copy != null) UnityEngine.Object.Destroy(copy);
                 m_ParkingReadbacks.Clear();
-                TexturePool.Clear();
             }
         }
 
@@ -584,6 +713,7 @@ namespace Advanced_Graphics
         // Texture-only change: materials, isolated copies and bindings stay.
         private void RetireParkingTextures(bool keepNormals)
         {
+            RetirePendingAtlas();
             foreach (var copy in m_ParkingColors.Values) m_Retired.Add((copy, false));
             m_ParkingColors.Clear();
             if (!keepNormals)
