@@ -57,6 +57,9 @@ namespace Advanced_Graphics
             return false;
         }
 
+        // Job version of ApplyIntrinsicColor for surface-specific shading (runs after the normal map).
+        protected virtual JobHandle ScheduleSurfaceShading(NativeArray<Color32> pixels, int size, JobHandle dependency) => dependency;
+
         private static bool s_AsyncFailed;
 
         private sealed class AsyncBuild
@@ -165,7 +168,7 @@ namespace Advanced_Graphics
                 }
 
                 // The normal map reads the colour, so colour post-processing waits for it.
-                JobHandle colorDone = normalReady;
+                JobHandle colorDone = ScheduleSurfaceShading(color, outputSize, normalReady);
                 if (TryGetIntrinsicFilter(out int intrinsicColor, out int intrinsicOpacity) && TextureColorFilter.IsActive(intrinsicColor, intrinsicOpacity))
                     colorDone = ScheduleFilter(color, intrinsicColor, intrinsicOpacity, colorDone);
                 if (TexturePerformance.FilterOnlyRebuild)

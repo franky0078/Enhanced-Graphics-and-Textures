@@ -1,7 +1,7 @@
 import React from "react";
 import { trigger, useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
-import { Tooltip } from "cs2/ui";
+import { Tooltip } from "./tooltip";
 import { RoadSlider, SliderControl } from "./road-panel";
 import styles from "./road-panel.module.scss";
 import { graphicsState$ as state$, group } from "./bindings";
@@ -174,8 +174,8 @@ export function GraphicsPanel({ panelClass }: { panelClass: string }) {
                 drag.current = { x: event.clientX, y: event.clientY, left: position.x, top: position.y };
             }}>
                 <strong>{title}</strong>
-                <button className={styles.close} title={text("Close", "Close")} aria-label={text("Close", "Close")}
-                    onClick={() => { flush(); setOpen(false); }}>×</button>
+                <Tooltip tooltip={text("Close", "Close")}><button className={styles.close} aria-label={text("Close", "Close")}
+                    onClick={() => { flush(); setOpen(false); }}>×</button></Tooltip>
             </div>
             <div className={styles.body}>
                 <div className={styles.surfaceTabs}>

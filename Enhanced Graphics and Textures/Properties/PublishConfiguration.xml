@@ -183,16 +183,16 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.2.0" />
+	<ModVersion Value="2.2.2" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
 	
-- add new texture profiles: save all texture settings and custom textures as named profiles, each profile has its own custom texture folder
-- performance improvements
-- update road tyre tracksystem for more natural placements</ChangeLog>
+- level crossing: the UV size of a custom crossing texture now changes in finer steps.
+- track gravel: depth values above 200 % now also darken the gaps between the stones
+- new tooltip style</ChangeLog>
 
 	<!--Optional discussion link.-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/enhanced-graphics-and-textures.1943428/" />

@@ -82,8 +82,8 @@ namespace Advanced_Graphics
         }
 
         protected override bool SupportsAsyncBuild => true;
-        // The colour does not depend on the depth, so depth changes only rebuild the normal map.
-        protected override bool ReuseColorForDepthChanges => true;
+        // The cavity shading depends on the depth, so depth changes rebuild the colour as well.
+        protected override bool ReuseColorForDepthChanges => false;
         protected override bool CacheSourceColor => true;
         protected override NormalEncoding AsyncNormalEncoding => NormalEncoding.GameChannels;
 

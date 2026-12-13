@@ -83,6 +83,7 @@ namespace Advanced_Graphics
             AddSidewalkCrackToggleEntries(entries);
             AddTireTrackEntries(entries);
             AddScaleEntries(entries);
+            AddRailDepthEntries(entries);
             AddTextureProfileEntries(entries);
         }
 

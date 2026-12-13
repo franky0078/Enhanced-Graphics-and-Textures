@@ -1,7 +1,8 @@
 import React from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
-import { Scrollable, Tooltip } from "cs2/ui";
+import { Scrollable } from "cs2/ui";
+import { Tooltip } from "./tooltip";
 import styles from "./road-panel.module.scss";
 import { WearTab, WearColorKind, WearKey, damageColorKeys, setWearSetting, useWearState } from "./wear-tab";
 import { ProfileBar, ProfileMode, ProfileTitle, useProfileState } from "./profile-bar";
@@ -132,7 +133,7 @@ export function RoadSlider({ control, label, description, value, displayValue, o
     };
     const percent = 100 * (value - control.min) / (control.max - control.min);
     return <div className={styles.row}>
-        <Tooltip tooltip={<><strong>{label}</strong><div>{description}</div></>}>
+        <Tooltip title={label} tooltip={description}>
             <span className={label.length > 18 ? `${styles.rowLabel} ${styles.longLabel}` : styles.rowLabel}>{label}</span>
         </Tooltip>
         <div ref={track} className={styles.slider} role="slider" tabIndex={0}
@@ -172,8 +173,8 @@ export function RoadSlider({ control, label, description, value, displayValue, o
                     if (event.key === "Escape") { numberCancelled.current = true; event.currentTarget.blur(); }
                 }}
                 onBlur={commitNumber} />}
-        {onReset && <button type="button" className={`${styles.reset} ${styles.rowReset}`} title={resetLabel} aria-label={resetLabel}
-            onClick={onReset}>↺</button>}
+        {onReset && <Tooltip tooltip={resetLabel}><button type="button" className={`${styles.reset} ${styles.rowReset}`} aria-label={resetLabel}
+            onClick={onReset}>↺</button></Tooltip>}
     </div>;
 }
 
@@ -349,7 +350,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l.6 2.5 2.2 1.3 2.5-.7 3 5.2-1.9 1.8v2.6l1.9 1.8-3 5.2-2.5-.7-2.2 1.3L15 25H9l-.6-2.5-2.2-1.3-2.5.7-3-5.2 1.9-1.8v-2.6L.7 10.5l3-5.2 2.5.7 2.2-1.3L9 3Z" transform="translate(1 0) scale(.85)" fill="none" stroke="currentColor" strokeWidth="2"/><circle cx="11.2" cy="11.9" r="3.3" fill="none" stroke="currentColor" strokeWidth="1.8"/></svg>
                         </button>
                     </Tooltip>
-                    <button className={styles.close} onClick={() => setOpen(false)} title={text("Close", "Close")}>×</button>
+                    <Tooltip tooltip={text("Close", "Close")}><button className={styles.close} onClick={() => setOpen(false)}>×</button></Tooltip>
                 </div>
             </div>
             <div className={styles.textureTabs}>
@@ -383,8 +384,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 <div className={styles.textureContent}>
                 {showWear && <WearTab onOpenColor={kind => openColorWindow(kind)} />}
                 {!showWear && surface !== "curb" && <>
-                <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.enabled}
-                    title={text(`${prefix}TipEnabled`, "Enable surface adjustments")}
+                <Tooltip tooltip={text(`${prefix}TipEnabled`, "Enable surface adjustments")}><button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.enabled}
                     onClick={() => {
                         flushPending();
                         const enabled = !draft.enabled;
@@ -395,7 +395,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                         {draft.enabled ? "✓" : ""}
                     </span>
                     <span>{text(`${prefix}Enabled`, "Enable surface adjustments")}</span>
-                </button>
+                </button></Tooltip>
                 {controls.filter(control => (control.key === "crackDepth" || control.key === "crackRotation" || control.key === "crackOffsetX" || control.key === "crackOffsetY") ? (surface === "road" || surface === "sidewalk" || surface === "alley") : (control.key === "parkingScale" || control.key === "parkingDepth") ? surface === "road" && roadValue.legacy !== false :
                     (control.key === "parkingSidewalkU" || control.key === "parkingSidewalkV" || control.key === "shiftU" || control.key === "shiftV") ? surface === "sidewalk" :
                     (surface === "footpath" || surface === "grass" || surface === "shoulder" || surface === "rail" || surface === "gravel") ? ["detail", "uv", "depth", "offsetX", "offsetY", "rotation"].includes(control.key) : true).map(control => (surface === "footpath" || surface === "sidewalk") && control.key === "uv" ? { ...control, min: 10, step: 5 } : surface === "road" ? { ...control, max: ({ cracks: 1200, crackSize: 1800, crackWidth: 1200, crackOpacity: 600 } as Partial<Record<Key, number>>)[control.key] ?? control.max } : control).map((control, index) => <React.Fragment key={`${surface}:${control.key}`}>
@@ -407,12 +407,11 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                             <span>{text("SidewalkCracksEnabled", "Show cracks")}</span>
                         </button>}
                     {surface === "road" && control.key === "cracks" && <>
-                        <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={!!draft.customCracks}
-                            title={text("CustomCracksHint", "Copy Road_Cracks.png to the crack folder. Dark cracks on white or transparent background. Relief is generated automatically.")}
+                        <Tooltip tooltip={text("CustomCracksHint", "Copy Road_Cracks.png to the crack folder. Dark cracks on white or transparent background. Relief is generated automatically.")}><button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={!!draft.customCracks}
                             onClick={() => { flushPending(); const enabled = !draft.customCracks; setDraft(prev => ({ ...prev, customCracks: enabled })); trigger(group, "setRoadSetting", `customCracks:${enabled ? 1 : 0}`); }}>
                             <span className={`${styles.toggleBox} ${draft.customCracks ? styles.toggleOn : ""}`} aria-hidden="true">{draft.customCracks ? "✓" : ""}</span>
                             <span>{text("CustomCracks", "Custom crack texture")}</span>
-                        </button>
+                        </button></Tooltip>
                         {draft.customCracks && <>
                             <p className={styles.textureHint}>{text("CracksNormalInfo", "Road_Cracks.png + optional Road_Cracks_Normal.png. Matching dimensions; automatic relief without a normal map.")}</p>
                             <p className={styles.textureHint}>{text(["CustomCracksPending", "CustomCracksLoaded", "CustomCracksMissing", "CustomCracksInvalid"][draft.crackStatus ?? 0], "")}</p>
@@ -426,16 +425,14 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 </React.Fragment>)}
                 {draft.detail === 2 && <p className={styles.textureHint}>{text(`CustomFiles_${surface}`, "")}</p>}
                 <div className={styles.textureActions}>
-                    <button type="button" className={styles.reset}
-                        title={text("ReloadSurfaceTextureHint", "Reload this tab's texture and optional normal map without changing its settings.")}
+                    <Tooltip tooltip={text("ReloadSurfaceTextureHint", "Reload this tab's texture and optional normal map without changing its settings.")}><button type="button" className={styles.reset}
                         onClick={() => { flushPending(); trigger(group, "reloadSurfaceTexture", surface); }}>
                         {text("ReloadSurfaceTexture", "Reload texture")}
-                    </button>
-                    <button type="button" className={styles.reset}
-                        title={text("OpenSurfaceTextureFolderHint", "Open this tab's texture folder.")}
+                    </button></Tooltip>
+                    <Tooltip tooltip={text("OpenSurfaceTextureFolderHint", "Open this tab's texture folder.")}><button type="button" className={styles.reset}
                         onClick={() => { flushPending(); trigger(group, "openSurfaceTextureFolder", surface); }}>
                         {text("OpenSurfaceTextureFolder", "Open folder")}
-                    </button>
+                    </button></Tooltip>
                 </div>
                 {surface === "shoulder" && <p className={styles.textureHint}>{text("GravelShoulderHint", "Adjusts the original gravel road edge atlas.")}</p>}
                 <Tooltip tooltip={text(`${prefix}TipReset`, "Restore surface defaults.")}><button className={styles.reset}
@@ -486,7 +483,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                     </p> : <>
                         {crossingControls.map(control => <RoadSlider key={control.key} control={control}
                             label={text(control.label, control.label)} value={draft[control.key]}
-                            description={text(`Tip${control.label}`, "Adjust the crossing cover.")}
+                            description={control.key === "crossingUv" ? text("TipCrossingUv", "Size of the crossing pattern.") : text(`Tip${control.label}`, "Adjust the crossing cover.")}
                             onChange={(next, dragging) => set(control.key, next, dragging)} onCommit={flushPending} />)}
                     </>}
                     {draft.crossingMode === 2 && <>
@@ -630,15 +627,14 @@ function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surface
             event.preventDefault();
         }}>
             <strong>{text("TextureGeneralTitle", "General texture settings")}</strong>
-            <button className={styles.close} onClick={() => { commit(); commitStraighten(); onClose(); }} title={text("Close", "Close")}>×</button>
+            <Tooltip tooltip={text("Close", "Close")}><button className={styles.close} onClick={() => { commit(); commitStraighten(); onClose(); }}>×</button></Tooltip>
         </div>
         <div className={styles.body}>
-            {normalEnabled !== undefined && <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={normalEnabled}
-                title={text("UseCustomNormalHint", "Off: automatic relief. On: use optional custom normals when available.")}
+            {normalEnabled !== undefined && <Tooltip tooltip={text("UseCustomNormalHint", "Off: automatic relief. On: use optional custom normals when available.")}><button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={normalEnabled}
                 onClick={() => onNormalChange(!normalEnabled)}>
                 <span className={`${styles.toggleBox} ${normalEnabled ? styles.toggleOn : ""}`} aria-hidden="true">{normalEnabled ? "✓" : ""}</span>
                 <span>{text("UseCustomNormal", "Use custom normal map")} – {surfaceTitle}</span>
-            </button>}
+            </button></Tooltip>}
             <EndcapSliders values={endcapValues} initialKind={endcapKind} text={text} />
             <RoadSlider control={{ key: "straighten", label: "JunctionStraighten", min: -100, max: 100, step: 5 }}
                 label={text("JunctionStraighten", "Straighten junction corners")}
@@ -659,8 +655,8 @@ function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surface
                 }} onCommit={commit} />
             <p className={styles.textureHint}>{text("TextureFiltering16", "Anisotropic filtering: 16×")}</p>
             <div className={styles.generalActions}>
-                <button className={styles.reset} title={text("ReloadAllCustomTexturesHint", "Reloads all custom color and normal maps, including the road crack mask.")}
-                    onClick={() => { commit(); trigger(group, "reloadAllCustomTextures", "reload"); }}>{text("ReloadAllCustomTextures", "Reload all custom textures")}</button>
+                <Tooltip tooltip={text("ReloadAllCustomTexturesHint", "Reloads all custom color and normal maps, including the road crack mask.")}><button className={styles.reset}
+                    onClick={() => { commit(); trigger(group, "reloadAllCustomTextures", "reload"); }}>{text("ReloadAllCustomTextures", "Reload all custom textures")}</button></Tooltip>
                 <button className={styles.reset} onClick={() => { pending.current = 0; setDraft(0); commit(); }}>{text("Reset", "Reset")}</button>
             </div>
         </div>

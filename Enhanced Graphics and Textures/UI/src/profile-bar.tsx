@@ -1,6 +1,7 @@
 import React from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import styles from "./road-panel.module.scss";
+import { Tooltip } from "./tooltip";
 
 const group = "Advanced_Graphics";
 const profiles$ = bindValue<string>(group, "textureProfiles", "{}");
@@ -22,9 +23,9 @@ export function useProfileState(): ProfileState {
 export function ProfileTitle({ state, text }: { state: ProfileState; text: Text }) {
     const name = state.active || text("ProfileNone", "No profile");
     const title = `${text("ProfileLabel", "Profile")}: ${name}${state.dirty ? ` – ${text("ProfileUnsaved", "Unsaved changes")}` : ""}`;
-    return <span className={`${styles.profileTitle} ${state.active ? "" : styles.profileTitleNone}`} title={title}>
+    return <Tooltip tooltip={title}><span className={`${styles.profileTitle} ${state.active ? "" : styles.profileTitleNone}`}>
         {name}{state.dirty ? " *" : ""}
-    </span>;
+    </span></Tooltip>;
 }
 
 // Opens between the header and the surface tabs.
@@ -79,13 +80,13 @@ export function ProfileBar({ mode, state, text, beforeAction }: { mode: ProfileM
                 <div className={styles.profileActions}>
                     <button type="button" className={styles.reset} disabled={!state.active}
                         onClick={() => { beforeAction(); trigger(group, "saveTextureProfile", state.active); }}>{text("ProfileUpdate", "Update profile")}</button>
-                    <button type="button" className={`${styles.reset} ${styles.profileIcon}`} disabled={!state.active || !state.dirty}
-                        title={text("ProfileRevert", "Discard changes and reload the saved profile")} aria-label={text("ProfileRevert", "Discard changes and reload the saved profile")}
-                        onClick={() => { setConfirmDelete(false); beforeAction(); trigger(group, "revertTextureProfile", state.active); }}>↺</button>
-                    <button type="button" className={`${styles.reset} ${confirmDelete ? styles.profileConfirm : styles.profileIcon}`} disabled={!state.active}
-                        title={text("ProfileDelete", "Delete profile")} aria-label={text("ProfileDelete", "Delete profile")} onClick={remove}>
+                    <Tooltip tooltip={text("ProfileRevert", "Discard changes and reload the saved profile")}><button type="button" className={`${styles.reset} ${styles.profileIcon}`} disabled={!state.active || !state.dirty}
+                        aria-label={text("ProfileRevert", "Discard changes and reload the saved profile")}
+                        onClick={() => { setConfirmDelete(false); beforeAction(); trigger(group, "revertTextureProfile", state.active); }}>↺</button></Tooltip>
+                    <Tooltip tooltip={text("ProfileDelete", "Delete profile")}><button type="button" className={`${styles.reset} ${confirmDelete ? styles.profileConfirm : styles.profileIcon}`} disabled={!state.active}
+                        aria-label={text("ProfileDelete", "Delete profile")} onClick={remove}>
                         {confirmDelete ? text("ProfileDeleteConfirm", "Really delete?") : "×"}
-                    </button>
+                    </button></Tooltip>
                 </div>
             </div>
             {listOpen && <div className={styles.profileList} role="listbox">

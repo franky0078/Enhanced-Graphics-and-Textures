@@ -19,7 +19,9 @@ namespace Advanced_Graphics
             bool useCustomNormal = custom && m_CustomNormal != null;
             var normals = cover.OriginalNormal != null ? new Color32[colors.Length] : null;
             float radians = m_Config.Rotation * Mathf.Deg2Rad;
-            float sin = Mathf.Sin(radians), cos = Mathf.Cos(radians), scale = 100f / m_Config.Uv;
+            // Own texture: 100 = 10 repeats per cover, so the slider changes it in finer steps.
+            float sin = Mathf.Sin(radians), cos = Mathf.Cos(radians);
+            float scale = (custom ? 100f * Setting.CrossingCustomUvScale : 100f) / m_Config.Uv;
             float offsetX = m_Config.X / 100f, offsetY = m_Config.Y / 100f;
             float opacity = m_Config.Opacity / 100f;
             float red = Mathf.Lerp(1f, ((m_Config.Color >> 16) & 255) / 255f, opacity);

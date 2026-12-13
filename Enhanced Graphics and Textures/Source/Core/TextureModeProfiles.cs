@@ -131,6 +131,7 @@ namespace Advanced_Graphics
         // Called after LoadSettings and existing setting migrations.
         internal void InitializeTextureModeProfiles()
         {
+            MigrateRailCrossingUv();
             for (int surface = 0; surface < m_TextureModeProfiles.Length; surface++) EnsureTextureModeProfiles(surface);
             EnsureRoadCrackProfiles();
             m_TextureModeProfilesReady = true;

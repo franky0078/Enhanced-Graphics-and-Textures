@@ -104,7 +104,12 @@ namespace Advanced_Graphics
                     catch (Exception ex) { Mod.log.Warn("Texture profile: " + property.Name + " could not be set (" + ex.Message + ")."); }
                 }
             }
-            finally { InitializeTextureModeProfiles(); }
+            finally
+            {
+                // Profiles saved before the finer crossing UV scale are converted in InitializeTextureModeProfiles.
+                if (!values.ContainsKey(nameof(RailCrossingUvFormat))) RailCrossingUvFormat = 0;
+                InitializeTextureModeProfiles();
+            }
             ApplyToSystem();
             return applied;
         }

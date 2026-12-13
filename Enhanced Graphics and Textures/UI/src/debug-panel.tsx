@@ -1,7 +1,7 @@
 import React from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
-import { Tooltip } from "cs2/ui";
+import { Tooltip } from "./tooltip";
 import styles from "./road-panel.module.scss";
 
 // In-game window with all debug tools. Visible only while "Show debug window" is on in the options.
@@ -88,8 +88,8 @@ export function DebugPanel({ panelClass }: { panelClass: string }) {
                 drag.current = { x: event.clientX, y: event.clientY, left: position.x, top: position.y };
             }}>
                 <strong>{title}</strong>
-                <button className={styles.close} title={text("Close", "Close")} aria-label={text("Close", "Close")}
-                    onClick={() => setOpen(false)}>×</button>
+                <Tooltip tooltip={text("Close", "Close")}><button className={styles.close} aria-label={text("Close", "Close")}
+                    onClick={() => setOpen(false)}>×</button></Tooltip>
             </div>
             <div className={styles.body}>
                 <strong>{text("Sidewalk", "Sidewalk")}</strong>

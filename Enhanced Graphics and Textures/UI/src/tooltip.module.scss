@@ -1,0 +1,31 @@
+// Same look as the Frankys Asset Menu hover card.
+.tooltip {
+    position: fixed;
+    z-index: 22000;
+    box-sizing: border-box;
+    width: 300rem;
+    overflow: hidden;
+    padding: 6rem 8rem;
+    border: 1rem solid rgba(211, 231, 235, 0.2);
+    border-radius: var(--panelRadius, 6rem);
+    background-color: rgb(22, 35, 44);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+}
+
+.short {
+    width: auto;
+}
+
+.title {
+    color: var(--menuTitleNormal);
+    font-size: 14rem;
+}
+
+.text {
+    margin-top: 2rem;
+    color: var(--menuText1Normal);
+    font-size: 11rem;
+    line-height: 1.3;
+}

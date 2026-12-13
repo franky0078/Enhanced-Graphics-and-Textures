@@ -1,7 +1,7 @@
 import React from "react";
 import { trigger, useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
-import { Tooltip } from "cs2/ui";
+import { Tooltip } from "./tooltip";
 import { graphicsState$, group } from "./bindings";
 import { RoadSlider, SliderControl } from "./road-panel";
 import styles from "./road-panel.module.scss";
@@ -161,12 +161,11 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
             </Tooltip>
         </div>
         {value.WearMatches >= 0 && <p className={styles.textureHint}>{text("WearMaterials", "Matched lane materials")} · {value.WearMatches}</p>}
-        {value.Debug !== 0 && <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={value.WearLayoutTest !== 0}
-            title={text("TipWearLayoutTest", "Debug: test pattern in the lane wear texture.")}
+        {value.Debug !== 0 && <Tooltip tooltip={text("TipWearLayoutTest", "Debug: test pattern in the lane wear texture.")}><button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={value.WearLayoutTest !== 0}
             onClick={() => setWearSetting("WearLayoutTest" as WearKey, value.WearLayoutTest ? 0 : 1)}>
             <span aria-hidden="true" className={`${styles.toggleBox} ${value.WearLayoutTest ? styles.toggleOn : ""}`}>{value.WearLayoutTest ? "✓" : ""}</span>
             {text("WearLayoutTest", "Test pattern (debug)")}
-        </button>}
+        </button></Tooltip>}
         {value.WearLanes >= 0 && <p className={styles.textureHint}>
             {text("WearData", "Lane wear in the city")}: Ø {Math.round(value.WearAverage)} % · {Math.round(value.WearWorn)} % {text("WearOver50", "at 50 % or more")} · {value.WearLanes} {text("WearLanes", "lanes")}
         </p>}
