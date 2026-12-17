@@ -7,18 +7,22 @@ import { RoadSlider, SliderControl } from "./road-panel";
 import styles from "./road-panel.module.scss";
 
 export type WearKey = "WearTireTracks" | "WearTireRoadDensity" | "WearTireJunctionChance" |
-    "WearTireJunctionAmount" | "WearTireJunctionMode" | "WearTireOpacity" | "WearTireDepth" | "WearCrackWidth" | "WearColorOpacity" | "GravelWearColorOpacity" | "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
+    "WearTireJunctionAmount" | "WearTireJunctionMode" | "WearTireOpacity" | "WearTireDepth" | "WearTireNewRoads" | "WearTireHarborWidth" | "HarborLaneOpacity" | "WearCrackWidth" | "WearColorOpacity" | "GravelWearColorOpacity" | "WearEnabled" | "WearHidden" | "WearOpacity" | "WearDepth" | "WearGloss" | "WearColor" | "WearDamageEnabled" |
     "GravelWearEnabled" | "GravelWearHidden" | "GravelWearOpacity" | "GravelWearDepth" | "GravelWearGloss" | "GravelWearColor" |
+    "HarborLaneEnabled" | "HarborLaneDepth" | "HarborLaneGloss" | "HarborLaneColor" | "HarborLaneColorOpacity" |
+    "WearTireHarbor" | "WearTireHarborRoadDensity" | "WearTireHarborJunctionChance" | "WearTireHarborJunctionAmount" | "WearTireHarborOpacity" |
     "WearCrackColor" | "WearPotholeColor" | "WearPatchColor" | "WearCrackGloss" | "WearPotholeGloss" | "WearPatchGloss" | "WearCracks" | "WearCrackSize" | "WearCrackStart" | "WearCrackOpacity" | "WearCrackDepth" | "WearCrackAngle" |
     "WearCrackSpread" | "WearCrackRandom" | "WearPotholes" | "WearPotholeSize" | "WearPotholeStart" | "WearPotholeOpacity" |
     "WearPotholeDepth" | "WearPotholeAngle" | "WearPotholeSpread" | "WearPotholeRandom" | "WearPatches" | "WearPatchSize" |
     "WearPatchStart" | "WearPatchOpacity" | "WearPatchDepth" | "WearPatchAngle" | "WearPatchSpread" | "WearPatchRandom";
-export type WearState = Record<WearKey, number> & { WearMatches: number; GravelWearMatches: number; WearLanes: number; WearAverage: number; WearWorn: number; TexturesEnabled: number;
+export type WearState = Record<WearKey, number> & { WearMatches: number; GravelWearMatches: number; HarborLaneMatches: number; HarborLaneAvailable: number; WearLanes: number; WearAverage: number; WearWorn: number; TexturesEnabled: number;
     Debug: number; WearLayoutTest: number; WearTireCustomCount: number };
 export const wearInitial: WearState = { WearTireTracks: 0, WearTireRoadDensity: 25, WearTireJunctionChance: 50,
-    WearTireJunctionAmount: 2, WearTireJunctionMode: 0, WearTireOpacity: 65, WearTireDepth: 50, WearCrackWidth: 100, WearColorOpacity: 100, GravelWearColorOpacity: 100, WearTireCustomCount: 0,
+    WearTireJunctionAmount: 2, WearTireJunctionMode: 0, WearTireOpacity: 65, WearTireDepth: 50, WearTireNewRoads: 30, WearTireHarborWidth: 100, HarborLaneOpacity: 100, WearCrackWidth: 100, WearColorOpacity: 100, GravelWearColorOpacity: 100, WearTireCustomCount: 0,
     WearEnabled: 0, WearHidden: 0, WearOpacity: 100, WearDepth: 100, WearGloss: -1, WearColor: 0xffffff,
     GravelWearEnabled: 0, GravelWearHidden: 0, GravelWearOpacity: 100, GravelWearDepth: 100, GravelWearGloss: -1, GravelWearColor: 0xffffff, GravelWearMatches: -1,
+    WearTireHarbor: 0, WearTireHarborRoadDensity: 60, WearTireHarborJunctionChance: 80, WearTireHarborJunctionAmount: 3, WearTireHarborOpacity: 80,
+    HarborLaneEnabled: 0, HarborLaneDepth: 100, HarborLaneGloss: -1, HarborLaneColor: 0xffffff, HarborLaneColorOpacity: 100, HarborLaneMatches: -1, HarborLaneAvailable: 0,
     WearDamageEnabled: 0, WearCracks: 0, WearCrackSize: 100, WearPatches: 0, WearPotholeSize: 100, WearCrackStart: 20, WearPotholeStart: 40,
     WearCrackOpacity: 100, WearCrackDepth: 100, WearCrackAngle: 0, WearCrackSpread: 30, WearCrackRandom: 50,
     WearPotholes: 0, WearPotholeOpacity: 100, WearPotholeDepth: 100, WearPotholeAngle: 0, WearPotholeSpread: 30, WearPotholeRandom: 40,
@@ -37,12 +41,27 @@ const gravelControls: (SliderControl & { key: WearKey; short: string; tip: strin
     { key: "GravelWearDepth", label: "WearDepth", short: "WearDepth", tip: "GravelWearDepth", min: 0, max: 400, step: 5 },
     { key: "GravelWearGloss", label: "WearGloss", short: "WearGloss", tip: "WearGloss", min: -1, max: 100, step: 1 },
 ];
+// Harbor lanes are a road surface: opacity scales the lane effects, no hiding.
+const harborControls: (SliderControl & { key: WearKey; short: string; tip: string })[] = [
+    { key: "HarborLaneOpacity", label: "WearOpacity", short: "WearOpacity", tip: "HarborLaneOpacity", min: 0, max: 300, step: 1 },
+    { key: "HarborLaneDepth", label: "WearDepth", short: "WearDepth", tip: "HarborLaneDepth", min: 0, max: 400, step: 5 },
+    { key: "HarborLaneGloss", label: "WearGloss", short: "WearGloss", tip: "WearGloss", min: -1, max: 100, step: 1 },
+];
 const tireControls: (SliderControl & { key: WearKey; unit?: string })[] = [
     { key: "WearTireRoadDensity", label: "Road density", min: 0, max: 300, step: 1 },
     { key: "WearTireJunctionChance", label: "Junction chance", min: 0, max: 100, step: 5 },
     { key: "WearTireJunctionAmount", label: "Max. tracks per junction", min: 1, max: 8, step: 1, unit: "" },
     { key: "WearTireOpacity", label: "Track opacity", min: 0, max: 200, step: 5 },
     { key: "WearTireDepth", label: "Track depth", min: 0, max: 400, step: 10 },
+    { key: "WearTireNewRoads", label: "Opacity on new roads", min: 0, max: 100, step: 5 },
+];
+// Same labels and tips as the general tire track sliders.
+const harborTireControls: (SliderControl & { key: WearKey; short: string; tip: string; unit?: string })[] = [
+    { key: "WearTireHarborRoadDensity", short: "WearTireRoadDensity", tip: "WearTireRoadDensity", label: "Road density", min: 0, max: 300, step: 1 },
+    { key: "WearTireHarborJunctionChance", short: "WearTireJunctionChance", tip: "WearTireJunctionChance", label: "Junction chance", min: 0, max: 100, step: 5 },
+    { key: "WearTireHarborJunctionAmount", short: "WearTireJunctionAmount", tip: "WearTireJunctionAmount", label: "Max. tracks per junction", min: 1, max: 8, step: 1, unit: "" },
+    { key: "WearTireHarborOpacity", short: "WearTireOpacity", tip: "WearTireOpacity", label: "Track opacity", min: 0, max: 200, step: 5 },
+    { key: "WearTireHarborWidth", short: "WearTireHarborWidth", tip: "WearTireHarborWidth", label: "Track width", min: 50, max: 250, step: 5 },
 ];
 const tireModes = [["TireBoth", "Both"], ["TireStraight", "Straight"], ["TireCurved", "Curves"]];
 
@@ -78,8 +97,8 @@ export const setWearSetting = (key: WearKey | "reset", value: number | string) =
 const colorHex = (rgb: number) => "#" + (rgb & 0xffffff).toString(16).padStart(6, "0").toUpperCase();
 
 // Road wear of the game's lane decals: recolouring, relief and extra damage.
-export type WearColorKind = "wear" | "gravel" | "crack" | "pothole" | "patch";
-export const damageColorKeys: Record<Exclude<WearColorKind, "wear" | "gravel">, WearKey> = { crack: "WearCrackColor", pothole: "WearPotholeColor", patch: "WearPatchColor" };
+export type WearColorKind = "wear" | "gravel" | "harbor" | "crack" | "pothole" | "patch";
+export const damageColorKeys: Record<Exclude<WearColorKind, "wear" | "gravel" | "harbor">, WearKey> = { crack: "WearCrackColor", pothole: "WearPotholeColor", patch: "WearPatchColor" };
 
 const resetKeys = { crack: "ResetCrack", pothole: "ResetPothole", patch: "ResetPatch" };
 const resetFallbacks = { crack: "Reset cracks", pothole: "Reset potholes", patch: "Reset patches" };
@@ -114,10 +133,16 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
         if (timer.current === null) timer.current = setTimeout(flush, 80);
     };
     const toggle = (key: WearKey, next: number) => { set(key, next); flush(); };
-    const reset = (target: WearKey | "wear" | "gravelWear" | Exclude<WearColorKind, "wear" | "gravel">) => {
+    const reset = (target: WearKey | "wear" | "gravelWear" | "harborLane" | "harborTire" | Exclude<WearColorKind, "wear" | "gravel" | "harbor">) => {
         flush();
         if (target === "wear") for (const key of ["WearEnabled", "WearHidden", ...wearControls.map(c => c.key), "WearColor"] as WearKey[]) delete edits.current[key];
         else if (target === "gravelWear") for (const key of ["GravelWearEnabled", "GravelWearHidden", ...gravelControls.map(c => c.key), "GravelWearColor"] as WearKey[]) delete edits.current[key];
+        else if (target === "harborTire") {
+            for (const key of ["WearTireHarbor", ...harborTireControls.map(c => c.key)] as WearKey[]) delete edits.current[key];
+            setWearSetting("reset", "WearTireHarbor");
+            return;
+        }
+        else if (target === "harborLane") for (const key of ["HarborLaneEnabled", ...harborControls.map(c => c.key), "HarborLaneColor", "HarborLaneColorOpacity"] as WearKey[]) delete edits.current[key];
         else if (target === "crack" || target === "pothole" || target === "patch") {
             const controls = target === "crack" ? crackControls : target === "pothole" ? potholeControls : patchControls;
             for (const key of [...controls.map(c => c.key), damageColorKeys[target]]) delete edits.current[key];
@@ -127,12 +152,12 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
     };
     const slider = (control: SliderControl & { key: WearKey; short?: string; tip?: string; unit?: string }) => <RoadSlider key={control.key} control={control}
         label={text(control.short ?? control.key, control.label) + (control.unit === "" ? "" : ` (${control.unit ?? "%"})`)}
-        description={text(`Tip${control.tip ?? control.key}`, control.label) + (control.key === "WearGloss" || control.key === "GravelWearGloss" ? " (−1 = " + text("GameDefault", "Game default") + ")" : "")}
+        description={text(`Tip${control.tip ?? control.key}`, control.label) + (control.key === "WearGloss" || control.key === "GravelWearGloss" || control.key === "HarborLaneGloss" ? " (−1 = " + text("GameDefault", "Game default") + ")" : "")}
         value={draft[control.key]} onChange={next => set(control.key, next)} onCommit={flush}
         onReset={() => reset(control.key)} resetLabel={`${text("Reset", "Reset")} – ${text(control.key, control.label)}`} />;
     const tireTracksOn = draft.WearTireTracks !== 0;
     const damageOn = draft.WearDamageEnabled !== 0;
-    const damageGroup = (kind: Exclude<WearColorKind, "wear" | "gravel">, title: string, fallback: string, amount: number, controls: DamageControl[]) => <React.Fragment key={kind}>
+    const damageGroup = (kind: Exclude<WearColorKind, "wear" | "gravel" | "harbor">, title: string, fallback: string, amount: number, controls: DamageControl[]) => <React.Fragment key={kind}>
         <div className={styles.damageGroup}>
             <span>{text(title, fallback)}</span>
             <button type="button" className={`${styles.reset} ${styles.wearColorButton}`} onClick={() => { flush(); onOpenColor(kind); }}>
@@ -215,6 +240,32 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
                 <button type="button" className={styles.reset} onClick={() => reset("gravelWear")}>{text("ResetGravelWear", "Reset gravel road lanes")}</button>
             </div>
         </>}
+        {value.HarborLaneAvailable !== 0 && <>
+            <div className={styles.separator} />
+            <div className={styles.damageGroup}><span>{text("HarborLane", "Harbor road lanes")}</span></div>
+            <div className={styles.source}>
+                {["GameDefault", "WearEnabled"].map((key, mode) =>
+                    <button type="button" key={key} aria-pressed={draft.HarborLaneEnabled === mode}
+                        className={draft.HarborLaneEnabled === mode ? styles.selected : ""}
+                        onClick={() => toggle("HarborLaneEnabled", mode)}>
+                        {text(key, mode === 0 ? "Game default" : "Custom settings")}
+                    </button>)}
+            </div>
+            <p className={styles.textureHint}>{text("HarborLaneWearHint", "Changes the lanes in the harbor road surface. The dark wear stripes on the lanes come from the road wear section above and apply to all roads.")}</p>
+            {draft.HarborLaneEnabled !== 0 && <>
+                {value.HarborLaneMatches >= 0 && <p className={styles.textureHint}>{text("HarborLaneMaterials", "Harbor materials with adjusted atlas")} · {value.HarborLaneMatches}</p>}
+                <div className={`${styles.textureActions} ${styles.startActions}`}>
+                    <button type="button" className={`${styles.reset} ${styles.wearColorButton}`} onClick={() => { flush(); onOpenColor("harbor"); }}>
+                        <span className={styles.colorSwatch} style={{ backgroundColor: draft.HarborLaneColor !== 0xffffff ? colorHex(draft.HarborLaneColor) : "transparent" }} />
+                        {text("HarborLaneColor", "Harbor lane colour")}
+                    </button>
+                </div>
+                {harborControls.map(slider)}
+                <div className={`${styles.textureActions} ${styles.compactActions}`}>
+                    <button type="button" className={styles.reset} onClick={() => reset("harborLane")}>{text("ResetHarborLane", "Reset harbor road lanes")}</button>
+                </div>
+            </>}
+        </>}
         <div className={styles.separator} />
         <Tooltip tooltip={text("TipWearTireTracks", "Scatter tire tracks along traffic lanes.")}>
             <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={tireTracksOn}
@@ -234,6 +285,24 @@ export function WearTab({ onOpenColor }: { onOpenColor: (kind: WearColorKind) =>
                         {text(key, fallback)}
                     </button>)}
             </div>
+            {value.HarborLaneAvailable !== 0 && <>
+                <div className={styles.damageGroup}><span>{text("HarborTireTracks", "Tire tracks on harbor roads")}</span></div>
+                <div className={styles.source}>
+                    {["HarborTireSame", "WearEnabled"].map((key, mode) =>
+                        <button type="button" key={key} aria-pressed={draft.WearTireHarbor === mode}
+                            className={draft.WearTireHarbor === mode ? styles.selected : ""}
+                            onClick={() => toggle("WearTireHarbor", mode)}>
+                            {text(key, mode === 0 ? "Like other roads" : "Custom settings")}
+                        </button>)}
+                </div>
+                {draft.WearTireHarbor !== 0 && <>
+                    <p className={styles.textureHint}>{text("TipHarborTireTracks", "Applies to harbor roads and to junctions with at least one harbor road.")}</p>
+                    {harborTireControls.map(slider)}
+                    <div className={`${styles.textureActions} ${styles.compactActions}`}>
+                        <button type="button" className={styles.reset} onClick={() => reset("harborTire")}>{text("ResetHarborTireTracks", "Reset harbor tire tracks")}</button>
+                    </div>
+                </>}
+            </>}
             <div className={styles.textureActions}>
                 <button type="button" className={styles.reset} onClick={() => trigger(group, "setGraphicsSetting", "OpenTireTrackFolder:1")}>
                     {text("OpenTireTrackFolder", "Open PNG folder")}

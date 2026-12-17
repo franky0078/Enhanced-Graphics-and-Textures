@@ -25,9 +25,12 @@ namespace Advanced_Graphics
         // Parking atlas (2048 px reference): sidewalk strip.
         private const float ParkingLeftUv = 516f / 2048f;
         private const float ParkingRightUv = 942f / 2048f;
+        // Harbor sidewalk panels in the HarborDriveLane400cm atlas (410..1533 px of 4096).
+        private const float HarborLeftUv = 410f / 4096f;
+        private const float HarborRightUv = 1533f / 4096f;
         private const float ParkingAsphaltRightUv = 482f / 2048f;
         private static float s_WalkLeft = LeftUv, s_WalkRight = RightUv;
-        private static bool s_ParkingMode;
+        private static bool s_ParkingMode, s_HarborMode;
         // 1.7: parking corner sidewalk on the road atlas.
         private static bool s_ParkingOnRoad;
         private const int BuildsPerScan = 16;
@@ -687,6 +690,7 @@ namespace Advanced_Graphics
                     var edge = EntityManager.GetComponentData<Edge>(road);
                     var composition = EntityManager.GetComponentData<Composition>(road);
                     bool parkingRoad = IsParkingPrefab(prefab) && !HasRoadSidewalk(road);
+                    bool harborRoad = !parkingRoad && IsHarborPrefab(prefab);
                     // Road Builder roads: only their parking corners (free layouts, other corners keep the game's look).
                     if (!parkingRoad && RoadBuilderSurfaceCompatibility.IsRoadBuilderRoad(prefab)) continue;
                     for (int side = 0; side < 2; side++)
@@ -696,20 +700,22 @@ namespace Advanced_Graphics
                         if (m_ScanNodes != null && !m_ScanNodes.Contains(junction)) continue;
                         bool cap = EntityManager.HasBuffer<ConnectedEdge>(junction) &&
                             EntityManager.GetBuffer<ConnectedEdge>(junction, true).Length == 1;
-                        bool parking = false, parkingNeighbour = false;
+                        bool parking = false, parkingNeighbour = false, harbor = false;
                         int sideMask = 3;
                         if (!cap && parkingRoad && AtParkingJunction(road, prefabEntity, junction)) parking = true;
+                        // Harbor corners: straight frames from the sidewalk strips, like parking corners.
+                        else if (!cap && harborRoad && AtHarborJunction(road, prefabEntity, junction)) { parking = true; harbor = true; }
                         else if (!cap && !AtAlleyJunction(road, junction, out sideMask))
                         {
                             if (!parkingRoad) { if (!HasParkingNeighbour(road, junction)) continue; parkingNeighbour = true; }
                             else if (!AtParkingJunction(road, prefabEntity, junction)) continue;
                             else parking = true;
                         }
-                        if ((parking || parkingNeighbour) ? !s_ParkingOn : !s_NormalOn) continue;
+                        if (harbor ? !(s_NormalOn || s_ParkingOn) : (parking || parkingNeighbour) ? !s_ParkingOn : !s_NormalOn) continue;
                         if (pass == 0 && (cap || parkingNeighbour)) laterRoads.Add(road);
                         if ((cap ? 2 : parkingNeighbour ? 1 : 0) != pass) continue;
                         if (!parking && !parkingNeighbour && EntityManager.GetBuffer<ConnectedEdge>(junction, true).Length == 2) sidewalkEnds.Add(junction);
-                        if (parking && EntityManager.GetBuffer<ConnectedEdge>(junction, true).Length == 2 && AtAlleyJunction(junction))
+                        if (parking && !harbor && EntityManager.GetBuffer<ConnectedEdge>(junction, true).Length == 2 && AtAlleyJunction(junction))
                         {
                             sidewalkEnds.Add(junction);
                             m_ParkingSidewalkEnds.Add(junction);
@@ -746,24 +752,26 @@ namespace Advanced_Graphics
 
                         var key = (road, start);
                         active.Add(key);
-                        if (parking && EntityManager.GetBuffer<ConnectedEdge>(junction, true).Length >= 3 && HasAlleyArm(junction))
+                        if (parking && !harbor && EntityManager.GetBuffer<ConnectedEdge>(junction, true).Length >= 3 && HasAlleyArm(junction))
                             m_ParkingAlleyCorners.Add((junction, key));
                         int borrowSignature = 0;
                         var borrow = parkingNeighbour ? BorrowParkingFrames(road, start, junction, out borrowSignature) : null;
                         if (borrow != null) borrowSignature = borrowSignature * 31 + PatternSignature();
-                        if (!parking && !parkingNeighbour) mainCorners.Add((start ? edge.m_Start : edge.m_End, key));
+                        // Harbor corners lend their straight frames to the gate road node.
+                        if ((!parking || harbor) && !parkingNeighbour) mainCorners.Add((start ? edge.m_Start : edge.m_End, key));
                         int signature = geometry.GetHashCode() ^ source.GetHashCode() * 397 ^ meshRef.m_Mesh.GetHashCode() * 31 ^
                             (edgeGeometry.m_Start.m_Length + edgeGeometry.m_End.m_Length).GetHashCode() * 17 ^ (start ? 0x5bd1e995 : 0) ^
                             (s_SyncBlendMode + 1) * 0x01000193 ^ (s_Straighten + 101) * 0x27d4eb2d ^ (cap ? 0x3c6ef372 ^ (s_EndTilingU * 97f + s_EndTilingV * 7919f).GetHashCode() : 0) ^ (s_RecomputeTangents ? 0x6a09e667 : 0) ^ (parking ? 0x1b873593 : 0) ^ (parkingNeighbour ? 0x2e1b2138 : 0) ^ borrowSignature * 0x3243f6a9 ^
                             (parking ? PatternSignature() * 0x2c1b3c6d : 0);
                         if (cap || parking || parkingNeighbour) sideMask = 3;
+                        if (harbor) signature ^= 0x6c8e9cf5;
                         signature ^= sideMask * 0x4f1bbcdd;
                         if (signature == 0) signature = 1;
                         m_Runtimes.TryGetValue(key, out var old);
                         if (old != null && old.Signature == signature) continue;
                         var parts = new[] { geometry.GetHashCode(), source.GetHashCode(), meshRef.m_Mesh.GetHashCode(),
                             (edgeGeometry.m_Start.m_Length + edgeGeometry.m_End.m_Length).GetHashCode(), borrowSignature, parking ? PatternSignature() : 0 };
-                        if ((parking || parkingNeighbour) && PatternPending(UnityEngine.Time.unscaledTime))
+                        if (((parking && !harbor) || parkingNeighbour) && PatternPending(UnityEngine.Time.unscaledTime))
                         {
                             MarkNode(junction, 0.5f);
                             m_PatternDeferred.Add(junction);
@@ -790,7 +798,7 @@ namespace Advanced_Graphics
                         m_BorrowFrames = borrow;
                         SetSideFilter(road, start, junction, sideMask);
                         var runtime = SafeBuild(source, () => Build(source, meshRef, compositionData, geometry, edgeGeometry, start,
-                            capInfo: cap ? MakeCapInfo(edgeGeometry, start) : null, parking: parking, edgeComposition: composition.m_Edge));
+                            capInfo: cap ? MakeCapInfo(edgeGeometry, start) : null, parking: parking, edgeComposition: composition.m_Edge, harbor: harbor));
                         m_MiterJunction = Entity.Null;
                         m_BorrowFrames = null;
                         m_SideMask = 3;
@@ -1000,7 +1008,8 @@ namespace Advanced_Graphics
                     s_BendSync = m_DumpAlleyEnd;
                     m_DumpLabel = "alley at parking sidewalk end | node " +
                         (EntityManager.HasComponent<Game.Net.Node>(node) ? EntityManager.GetComponentData<Game.Net.Node>(node).m_Position.xz.ToString() : "?");
-                    var runtime = SafeBuild(source, () => Build(source, meshRef, compositionData, geometry, edgeGeometry, start, pair.Value, sidewalkEnds.Contains(node)));
+                    bool harborGate = IsHarborGate(alley);
+                    var runtime = SafeBuild(source, () => Build(source, meshRef, compositionData, geometry, edgeGeometry, start, pair.Value, sidewalkEnds.Contains(node), harbor: harborGate));
                     m_DumpAlleyEnd = false;
                     s_UntaperWalk = false;
                     s_BendSync = false;
@@ -1023,6 +1032,10 @@ namespace Advanced_Graphics
                 }
             }
         }
+
+        private bool IsHarborGate(Entity edge) =>
+            EntityManager.HasComponent<PrefabRef>(edge) && m_Prefabs.TryGetPrefab<PrefabBase>(EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab, out var prefab) &&
+            prefab != null && prefab.name != null && prefab.name.StartsWith("HarborGate", StringComparison.Ordinal);
 
         private static void AddDetail(Dictionary<Entity, List<string>> details, Entity node, string text)
         {

@@ -19,7 +19,6 @@
 - TAA sharpening strength
 - Mipmap bias for all surfaces
 - 16× anisotropic texture filtering for modified surface textures
-- Roadwear color,depth and roughness adjustments
 - Exposure compensation and exposure adaptation speed
 
 Higher settings can increase GPU load and memory use. Adjust one setting at a time and compare both image quality and frame rate.
@@ -39,6 +38,9 @@ Adjust these surfaces independently:
 - Gravel sidewalks / road edges
 - Railway ballast
 - Railway crossing
+- Harbor roads and sidewalks
+- Tyre tracks and road damage
+- Roadwear color,depth and roughness adjustments
 
 The editor provides original, generated and custom texture modes, with surface-dependent controls for texture size, depth, offset and rotation.
 Asphalt and sidewalk controls also include procedural cracks with adjustable count, size, width, opacity and randomness.
@@ -112,14 +114,17 @@ Use these exact filenames:
 
 - Road asphalt: Road/Road_BaseColor.png and Road/Road_Normal.png
 - Sidewalk: Sidewalk/Sidewalk_BaseColor.png and Sidewalk/Sidewalk_Normal.png
-- Sidewalk Curbs: Sidewalk/Curbs/Curbs_BaseColor.png and Curbs_Normal.png
+- Sidewalk Curbs: Sidewalk/Curb/Curb_BaseColor.png and Sidewalk/Curb/Curb_Normal.png
 - Footpath: Footpath/Footpath_BaseColor.png and Footpath/Footpath_Normal.png
+- Harbor road: Harbor/Harbor_BaseColor.png and Harbor/Harbor_Normal.png
+- Harbor sidewalk: HarborSidewalk/HarborSidewalk_BaseColor.png and HarborSidewalk/HarborSidewalk_Normal.png
+- Harbor curbs (own settings): HarborSidewalk/Curb/Curb_BaseColor.png and HarborSidewalk/Curb/Curb_Normal.png
 - Alley / one-way sidewalk: AlleySidewalk/AlleySidewalk_BaseColor.png and AlleySidewalk/AlleySidewalk_Normal.png
-- Sidewalk grass: SidewalkGrass/Grass_BaseColor.png and SidewalkGrass/Grass_Normal.png
+- Sidewalk grass: Grass/Grass_BaseColor.png and Grass/Grass_Normal.png
 - Gravel road: Gravel/RoadGravel_BaseColor.png and Gravel/RoadGravel_Normal.png
 - Gravel sidewalk / edge: GravelSidewalk/GravelShoulder_BaseColor.png and GravelSidewalk/GravelShoulder_Normal.png
 - Railway ballast: Rail/RailGravel_BaseColor.png and Rail/RailGravel_Normal.png
-- Railway crossing: Rail/RailCrossing/RailCrossing_BaseColor.png and Rail/RailCrossing/RailCrossing_Normal.png
+- Railway crossing: Rail/Crossing/RailCrossing_BaseColor.png and Rail/Crossing/RailCrossing_Normal.png
 
 1. Prepare a square, seamlessly tiling PNG, at most 4096 × 4096 pixels and no larger than 32 MiB.
 2. Place it in the corresponding subfolder using the exact filename above.
@@ -183,16 +188,21 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.2.2" />
+	<ModVersion Value="2.3.0" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
+Harbor roads:
 	
-- level crossing: the UV size of a custom crossing texture now changes in finer steps.
-- track gravel: depth values above 200 % now also darken the gaps between the stones
-- new tooltip style</ChangeLog>
+- new button order: streets, sidewalks, railway, harbor.
+- added harbor sidewalk texture tab: generated concrete or custom.
+- added Harbor road texture tab: original, generated concrete or custom.
+- added "Show yellow curb line" option for harbor roads. off by default, so the yellow curb line becomes grey concrete.
+- added separate curb texture for harbor roads.
+- added separate tire track settings for harbor roads.
+- performance improvements.</ChangeLog>
 
 	<!--Optional discussion link.-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/enhanced-graphics-and-textures.1943428/" />

@@ -55,6 +55,8 @@ namespace Advanced_Graphics
                 case "rail": case "RailGravel_BaseColor.png": return UseRailNormalMap;
                 case "grass": case "Grass_BaseColor.png": return UseGrassNormalMap;
                 case "footpath": case "Footpath_BaseColor.png": return UseFootpathNormalMap;
+                case "harbor": case "Harbor_BaseColor.png": return UseHarborNormalMap;
+                case "harborSidewalk": case "HarborSidewalk_BaseColor.png": return UseHarborSidewalkNormalMap;
                 default: return false;
             }
         }
@@ -71,6 +73,8 @@ namespace Advanced_Graphics
                 case "rail": UseRailNormalMap = enabled; break;
                 case "grass": UseGrassNormalMap = enabled; break;
                 case "footpath": UseFootpathNormalMap = enabled; break;
+                case "harbor": UseHarborNormalMap = enabled; break;
+                case "harborSidewalk": UseHarborSidewalkNormalMap = enabled; break;
                 default: return false;
             }
             return true;

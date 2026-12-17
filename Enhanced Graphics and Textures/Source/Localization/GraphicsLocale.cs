@@ -904,6 +904,7 @@ namespace Advanced_Graphics
             ApplyAdditionalTranslations(entries, detail, shadow, culling);
             AddEffectEntries(entries);
             AddCurbAndWearEntries(entries);
+            AddHarborEntries(entries);
             return entries;
         }
 

@@ -5,34 +5,92 @@ using UnityEngine;
 
 namespace Advanced_Graphics
 {
+    // Curb settings of one curb tile; Enabled = false means textures off.
+    internal struct CurbValues
+    {
+        internal bool Enabled, NormalMap;
+        internal int Size, Depth, Rotation, OffsetX, OffsetY, Color, Opacity, JointSpacing, JointOpacity;
+
+        internal static CurbValues Off => new CurbValues { Size = 100, Depth = 100, Color = 0xffffff, Opacity = 100, JointOpacity = 100 };
+
+        internal static CurbValues Road(Setting s) => s == null ? Off : new CurbValues
+        {
+            Enabled = true, NormalMap = s.UseCurbNormalMap, Size = s.CurbSize, Depth = s.CurbDepth, Rotation = s.CurbRotation,
+            OffsetX = s.CurbOffsetX, OffsetY = s.CurbOffsetY, Color = s.CurbColor, Opacity = s.CurbOpacity,
+            JointSpacing = s.CurbJointSpacing, JointOpacity = s.CurbJointOpacity
+        };
+
+        internal static CurbValues Harbor(Setting s) => s == null ? Off : new CurbValues
+        {
+            Enabled = true, NormalMap = s.HarborCurbNormalMap, Size = s.HarborCurbSize, Depth = s.HarborCurbDepth, Rotation = s.HarborCurbRotation,
+            OffsetX = s.HarborCurbOffsetX, OffsetY = s.HarborCurbOffsetY, Color = s.HarborCurbColor, Opacity = s.HarborCurbOpacity,
+            JointSpacing = s.HarborCurbJointSpacing, JointOpacity = s.HarborCurbJointOpacity
+        };
+    }
+
+    // Road and harbor curb tiles; the static members keep the road curb API.
     internal static class CurbTexture
     {
-        internal static string Folder => Path.Combine(TextureStorage.Sidewalk, "Curb");
-        private static Color32[] pixels, normalPixels;
-        private static int normalWidth, normalHeight;
-        private static bool useCustomNormal;
-        private static int width, height, currentMode;
-        internal static int Revision { get; private set; }
-        private static int size = 100, depth = 100, rotation, offsetX, offsetY, tint = 0xffffff, opacity = 100;
-        private static int jointSpacingCm, jointOpacity = 100;
-        private static bool Transformed => size != 100 || rotation != 0 || offsetX != 0 || offsetY != 0;
-        internal static bool NeedsNormal => pixels != null || Transformed || depth != 100 || (jointSpacingCm > 0 && jointOpacity > 0);
-        internal static bool Active => pixels != null || (currentMode == 0 &&
+        internal static readonly CurbTile Road = new CurbTile(() => Path.Combine(TextureStorage.Sidewalk, "Curb"));
+        internal static readonly CurbTile Harbor = new CurbTile(() => Path.Combine(TextureStorage.HarborSidewalk, "Curb"));
+
+        internal static string Folder => Road.Folder;
+        internal static int Revision => Road.Revision;
+        internal static bool NeedsNormal => Road.NeedsNormal;
+        internal static bool Active => Road.Active;
+
+        internal static void Configure(int mode, Setting settings = null, bool reload = false) =>
+            Road.Configure(mode, CurbValues.Road(settings), reload);
+
+        // Harbor curbs "like road curbs" use the road tile; this one stays empty.
+        internal static void ConfigureHarbor(Setting settings, bool reload = false)
+        {
+            if (settings != null && settings.HarborCurbOwn) Harbor.Configure(settings.HarborCurbMode, CurbValues.Harbor(settings), reload);
+            else Harbor.Configure(0, CurbValues.Off);
+        }
+
+        internal static void Paint(NativeArray<Color32> atlas, NativeArray<Color32> source,
+            int w, int h, int start, int end, int reference, bool normal, float vPerMetre) =>
+            Road.Paint(atlas, source, w, h, start, end, reference, normal, vPerMetre);
+
+        internal static bool TryCreatePaintJob(NativeArray<Color32> atlas, NativeArray<Color32> source,
+            int w, int h, int start, int end, int reference, bool normal, float vPerMetre,
+            System.Collections.Generic.List<NativeArray<Color32>> owned, out CurbPaintRowsJob job) =>
+            Road.TryCreatePaintJob(atlas, source, w, h, start, end, reference, normal, vPerMetre, owned, out job);
+    }
+
+    internal sealed class CurbTile
+    {
+        private readonly Func<string> m_Folder;
+        private Color32[] pixels, normalPixels;
+        private int normalWidth, normalHeight;
+        private bool useCustomNormal;
+        private int width, height, currentMode;
+        private int size = 100, depth = 100, rotation, offsetX, offsetY, tint = 0xffffff, opacity = 100;
+        private int jointSpacingCm, jointOpacity = 100;
+
+        internal CurbTile(Func<string> folder) { m_Folder = folder; }
+
+        internal string Folder => m_Folder();
+        internal int Revision { get; private set; }
+        private bool Transformed => size != 100 || rotation != 0 || offsetX != 0 || offsetY != 0;
+        internal bool NeedsNormal => pixels != null || Transformed || depth != 100 || (jointSpacingCm > 0 && jointOpacity > 0);
+        internal bool Active => pixels != null || (currentMode == 0 &&
             (NeedsNormal || TextureColorFilter.IsActive(tint, opacity)));
 
-        internal static void Configure(int mode, Setting settings = null, bool reload = false)
+        internal void Configure(int mode, CurbValues values, bool reload = false)
         {
-            mode = settings == null ? 0 : Mathf.Clamp(mode, 0, 2);
-            int newSize = Mathf.Clamp(settings?.CurbSize ?? 100, 10, 3000);
-            int newDepth = Mathf.Clamp(settings?.CurbDepth ?? 100, 0, 3000);
-            int newRotation = Mathf.Clamp(settings?.CurbRotation ?? 0, 0, 360) % 360;
-            int newX = Mathf.Clamp(settings?.CurbOffsetX ?? 0, -100, 100);
-            int newY = Mathf.Clamp(settings?.CurbOffsetY ?? 0, -100, 100);
-            int newTint = Mathf.Clamp(settings?.CurbColor ?? 0xffffff, 0, 0xffffff);
-            int newOpacity = Mathf.Clamp(settings?.CurbOpacity ?? 100, 0, 100);
-            bool nextNormal = mode == 2 && settings.UseCurbNormalMap;
-            int newSpacing = Mathf.Clamp(settings?.CurbJointSpacing ?? 0, 0, 500);
-            int newJointOpacity = Mathf.Clamp(settings?.CurbJointOpacity ?? 100, 0, 100);
+            mode = values.Enabled ? Mathf.Clamp(mode, 0, 2) : 0;
+            int newSize = Mathf.Clamp(values.Size, 10, 3000);
+            int newDepth = Mathf.Clamp(values.Depth, 0, 3000);
+            int newRotation = Mathf.Clamp(values.Rotation, 0, 360) % 360;
+            int newX = Mathf.Clamp(values.OffsetX, -100, 100);
+            int newY = Mathf.Clamp(values.OffsetY, -100, 100);
+            int newTint = Mathf.Clamp(values.Color, 0, 0xffffff);
+            int newOpacity = Mathf.Clamp(values.Opacity, 0, 100);
+            bool nextNormal = mode == 2 && values.NormalMap;
+            int newSpacing = Mathf.Clamp(values.JointSpacing, 0, 500);
+            int newJointOpacity = Mathf.Clamp(values.JointOpacity, 0, 100);
             bool loadTile = mode != currentMode || (mode == 1 && (newSpacing == 0) != (jointSpacingCm == 0)) || (mode == 2 && (reload || nextNormal != useCustomNormal));
             if (!loadTile && newSize == size && newDepth == depth && newRotation == rotation &&
                 newX == offsetX && newY == offsetY && newTint == tint && newOpacity == opacity && newSpacing == jointSpacingCm && newJointOpacity == jointOpacity) return;
@@ -85,13 +143,13 @@ namespace Advanced_Graphics
             internal int Width, Height;
         }
 
-        private static readonly CachedTile[] s_Cache = new CachedTile[2];
+        private readonly CachedTile[] m_Cache = new CachedTile[2];
 
-        private static Color32[] CachedPng(string name, bool normal, bool reload, out int w, out int h)
+        private Color32[] CachedPng(string name, bool normal, bool reload, out int w, out int h)
         {
             string path = Path.Combine(Folder, name);
             var file = new FileInfo(path);
-            var cached = s_Cache[normal ? 1 : 0];
+            var cached = m_Cache[normal ? 1 : 0];
             if (!reload && cached != null && file.Exists && cached.Path == path &&
                 cached.Written == file.LastWriteTimeUtc && cached.Length == file.Length)
             {
@@ -99,9 +157,9 @@ namespace Advanced_Graphics
                 h = cached.Height;
                 return cached.Pixels;
             }
-            var result = ReadPng(name, normal, out w, out h);
+            var result = ReadPng(path, name, normal, out w, out h);
             if (result != null && normal) RoadSurfaceSystemBase.NormalizeCustomNormal(result);
-            s_Cache[normal ? 1 : 0] = result == null ? null : new CachedTile
+            m_Cache[normal ? 1 : 0] = result == null ? null : new CachedTile
             {
                 Path = path,
                 Written = file.Exists ? file.LastWriteTimeUtc : default,
@@ -113,13 +171,13 @@ namespace Advanced_Graphics
             return result;
         }
 
-        private static Color32[] ReadPng(string name, bool normal, out int w, out int h)
+        private static Color32[] ReadPng(string path, string name, bool normal, out int w, out int h)
         {
             w = h = 0;
             Texture2D image = null;
             try
             {
-                var file = new FileInfo(Path.Combine(Folder, name));
+                var file = new FileInfo(path);
                 if (normal && !file.Exists) return null;
                 if (!file.Exists || file.Length > 32 * 1024 * 1024)
                     throw new InvalidDataException("Missing or oversized " + name);
@@ -147,15 +205,7 @@ namespace Advanced_Graphics
             return data[index] == 0 && data[index + 1] == 0 && size > 0 && size <= 4096;
         }
 
-        private static int Wrap(int i, int length)
-        {
-            int r = i % length;
-            return r < 0 ? r + length : r;
-        }
-
-        private static float Luminance(Color32 p) => (p.r * 0.299f + p.g * 0.587f + p.b * 0.114f) / 255f;
-
-        internal static void Paint(NativeArray<Color32> atlas, NativeArray<Color32> source,
+        internal void Paint(NativeArray<Color32> atlas, NativeArray<Color32> source,
             int w, int h, int start, int end, int reference, bool normal, float vPerMetre)
         {
             var owned = new System.Collections.Generic.List<NativeArray<Color32>>();
@@ -168,7 +218,7 @@ namespace Advanced_Graphics
         }
 
         // The tile arrays are copied into owned arrays, so a later Configure cannot change them under a running job.
-        internal static bool TryCreatePaintJob(NativeArray<Color32> atlas, NativeArray<Color32> source,
+        internal bool TryCreatePaintJob(NativeArray<Color32> atlas, NativeArray<Color32> source,
             int w, int h, int start, int end, int reference, bool normal, float vPerMetre,
             System.Collections.Generic.List<NativeArray<Color32>> owned, out CurbPaintRowsJob job)
         {
@@ -221,8 +271,5 @@ namespace Advanced_Graphics
             };
             return true;
         }
-
-        private static byte Encode(float component) =>
-            (byte)Mathf.Clamp(Mathf.RoundToInt((component + 1f) * 127.5f), 0, 255);
     }
 }

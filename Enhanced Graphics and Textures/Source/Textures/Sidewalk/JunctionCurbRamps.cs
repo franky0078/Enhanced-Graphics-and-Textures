@@ -57,6 +57,73 @@ namespace Advanced_Graphics
             return worldWidth > Thickness(a.xz, b.xz, c.xz) * 1.15f + 0.01f;
         }
 
+        // Harbor curb top stretched wider than a real curb: shown as sidewalk tiles.
+        private static bool IsStretchedHarborCurbTop(float3 a, float3 b, float3 c, float2 ua, float2 ub, float2 uc,
+            NetCompositionPiece piece, NetCompositionMeshData data, EdgeNodeGeometry geometry, NetCompositionData compositionData)
+        {
+            float u0 = math.min(ua.x, math.min(ub.x, uc.x));
+            float u1 = math.max(ua.x, math.max(ub.x, uc.x));
+            if (u0 < 270f / 4096f || u1 > 334f / 4096f) return false;
+            var wa = ProjectToWorld(a, piece, data, geometry, compositionData);
+            var wb = ProjectToWorld(b, piece, data, geometry, compositionData);
+            var wc = ProjectToWorld(c, piece, data, geometry, compositionData);
+            var worldNormal = math.cross(wb - wa, wc - wa);
+            float worldLength = math.length(worldNormal);
+            if (worldLength < 0.000001f || math.abs(worldNormal.y) / worldLength < 0.65f) return false;
+            float worldWidth = Thickness(wa.xz, wb.xz, wc.xz);
+            return worldWidth > CurbStripWidth || worldWidth > Thickness(a.xz, b.xz, c.xz) * 1.15f + 0.01f;
+        }
+
+        private bool IsHarborRampPiece(Entity piece) =>
+            m_Prefabs.TryGetPrefab<PrefabBase>(piece, out var prefab) && prefab != null && prefab.name != null &&
+            prefab.name.StartsWith("HarborGateShoulderToSidewalk", StringComparison.Ordinal);
+
+        // Harbor gate corner: pulls the fan-stretched curb top back to 0.2 m.
+        private static MeshVertex[] NarrowHarborCurb(MeshVertex[] positions, MeshUV0[] uvs, Func<float3, float3> toWorld)
+        {
+            if (positions.Length == 0 || uvs.Length != positions.Length) return null;
+            float bottom = float.MaxValue;
+            foreach (var v in positions) if (math.abs(v.m_Vertex.z) < 0.001f) bottom = math.min(bottom, v.m_Vertex.y);
+            if (bottom == float.MaxValue) return null;
+            var result = (MeshVertex[])positions.Clone();
+            bool changed = false;
+            foreach (var pair in RampRows(positions))
+            {
+                if (pair.Key < -0.001f) continue;
+                float xi = float.NaN, xo = float.NaN, y = 0f;
+                foreach (int i in pair.Value)
+                {
+                    var p = positions[i].m_Vertex;
+                    float u = uvs[i].m_Uv.x * 4096f;
+                    if (p.y <= bottom + 0.001f || u < 270f || u > 334f) continue;
+                    if (u < 300f) { xi = p.x; y = p.y; }
+                }
+                if (float.IsNaN(xi)) continue;
+                foreach (int i in pair.Value)
+                {
+                    var p = positions[i].m_Vertex;
+                    float u = uvs[i].m_Uv.x * 4096f;
+                    if (p.y > bottom + 0.001f && u >= 300f && u <= 334f && math.abs(p.x - xi) > 0.01f) { xo = p.x; break; }
+                }
+                if (float.IsNaN(xo)) continue;
+                float template = math.abs(xo - xi);
+                float world = math.distance(toWorld(new float3(xi, y, pair.Key)).xz, toWorld(new float3(xo, y, pair.Key)).xz);
+                if (template < 0.05f || world < template * 1.1f) continue;
+                float target = xi + (xo - xi) * template / world;
+                // Second step: the fan is not linear across the piece.
+                float corrected = math.distance(toWorld(new float3(xi, y, pair.Key)).xz, toWorld(new float3(target, y, pair.Key)).xz);
+                if (corrected > 0.001f) target = xi + (target - xi) * template / corrected;
+                foreach (int i in pair.Value)
+                {
+                    var p = positions[i].m_Vertex;
+                    if (p.y <= bottom + 0.001f || math.abs(p.x - xo) > 0.002f) continue;
+                    result[i] = new MeshVertex { m_Vertex = new float3(target, p.y, p.z) };
+                    changed = true;
+                }
+            }
+            return changed ? result : null;
+        }
+
         private static float RampVDensity(MeshVertex[] positions, MeshUV0[] uvs, MeshIndex[] indices)
         {
             float sumV = 0f, sumZ = 0f;

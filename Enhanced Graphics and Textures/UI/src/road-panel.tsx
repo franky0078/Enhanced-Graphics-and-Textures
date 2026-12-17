@@ -12,6 +12,8 @@ const normalMapFlags$ = bindValue<string>(group, "normalMapFlags", "0,0,0,0,0,0,
 const state$ = bindValue<string>(group, "roadSettings", "{}");
 const grassState$ = bindValue<string>(group, "grassSettings", "{}");
 const footpathState$ = bindValue<string>(group, "footpathSettings", "{}");
+const harborState$ = bindValue<string>(group, "harborSettings", "{}");
+const harborSidewalkState$ = bindValue<string>(group, "harborSidewalkSettings", "{}");
 const sidewalkState$ = bindValue<string>(group, "sidewalkSettings", "{}");
 const alleySidewalkState$ = bindValue<string>(group, "alleySidewalkSettings", "{}");
 const railState$ = bindValue<string>(group, "railSettings", "{}");
@@ -19,13 +21,13 @@ const gravelState$ = bindValue<string>(group, "gravelSettings", "{}");
 const colorWindowPosition$ = bindValue<string>(group, "colorWindowPosition", "{}");
 const textureGeneralWindowPosition$ = bindValue<string>(group, "textureGeneralWindowPosition", "{}");
 const shoulderState$ = bindValue<string>(group, "shoulderSettings", "{}");
-type Surface = "curb" | "road" | "sidewalk" | "alley" | "rail" | "gravel" | "shoulder" | "grass" | "footpath";
-const triggers: Record<Surface, string> = { curb: "setSidewalkSetting", footpath: "setFootpathSetting", grass: "setGrassSetting", road: "setRoadSetting", sidewalk: "setSidewalkSetting", alley: "setAlleySidewalkSetting", rail: "setRailSetting", gravel: "setGravelSetting", shoulder: "setShoulderSetting" };
-const prefixes: Record<Surface, string> = { curb: "Curb", footpath: "Footpath", grass: "Grass", road: "", sidewalk: "Sidewalk", alley: "AlleySidewalk", rail: "RailGravel", gravel: "RoadGravel", shoulder: "GravelShoulder" };
+type Surface = "curb" | "road" | "sidewalk" | "alley" | "rail" | "gravel" | "shoulder" | "grass" | "footpath" | "harbor" | "harborSidewalk";
+const triggers: Record<Surface, string> = { curb: "setSidewalkSetting", footpath: "setFootpathSetting", harbor: "setHarborSetting", harborSidewalk: "setHarborSidewalkSetting", grass: "setGrassSetting", road: "setRoadSetting", sidewalk: "setSidewalkSetting", alley: "setAlleySidewalkSetting", rail: "setRailSetting", gravel: "setGravelSetting", shoulder: "setShoulderSetting" };
+const prefixes: Record<Surface, string> = { curb: "Curb", footpath: "Footpath", harbor: "Harbor", harborSidewalk: "HarborSidewalk", grass: "Grass", road: "", sidewalk: "Sidewalk", alley: "AlleySidewalk", rail: "RailGravel", gravel: "RoadGravel", shoulder: "GravelShoulder" };
 type Key = "largeEndcapU" | "largeEndcapV" | "roadEndU" | "roadEndV" | "alleyEndcapU" | "alleyEndcapV" | "parkingEndcapU" | "parkingEndcapV" | "endcapU" | "endcapV" | "detail" | "uv" | "depth" | "tiling" | "parkingScale" | "parkingDepth" | "parkingSidewalkU" | "parkingSidewalkV" | "shiftU" | "shiftV" | "mipBias" | "straighten" | "offsetX" | "offsetY" |
     "rotation" | "cracks" | "crackSize" | "crackWidth" | "crackOpacity" | "crackDepth" | "crackRotation" | "crackOffsetX" | "crackOffsetY" | "randomness" |
     "curbJointOpacity" | "curbJointSpacing" | "curbSize" | "curbDepth" | "curbRotation" | "curbOffsetX" | "curbOffsetY" | "curbMode" | "crossingMode" | "crossingDepth" | "crossingGloss" | "crossingUv" | "crossingOffsetX" | "crossingOffsetY" | "crossingRotation";
-type State = Record<Key, number> & { show: boolean; enabled: boolean; filterColor: number; filterOpacity: number; curbColor: number; curbOpacity: number; crossingColor: number; crossingOpacity: number; probe?: boolean; customCracks?: boolean; crackStatus?: number; legacy?: boolean; cracksOn?: boolean };
+type State = Record<Key, number> & { show: boolean; enabled: boolean; filterColor: number; filterOpacity: number; curbColor: number; curbOpacity: number; crossingColor: number; crossingOpacity: number; probe?: boolean; customCracks?: boolean; crackStatus?: number; legacy?: boolean; cracksOn?: boolean; yellow?: boolean; curb?: HarborCurb };
 const initial: State = { show: true, enabled: false, filterColor: 0xffffff, filterOpacity: 100, detail: 0, uv: 100, depth: 0,
     curbJointSpacing: 0, curbJointOpacity: 100, curbSize: 100, curbDepth: 100, curbRotation: 0, curbOffsetX: 0, curbOffsetY: 0, curbColor: 0xffffff, curbOpacity: 100, curbMode: 0, crossingMode: 1, crossingDepth: 100, crossingGloss: 10, crossingUv: 100, crossingOffsetX: 0, crossingOffsetY: 0, crossingRotation: 0, crossingColor: 0xffffff, crossingOpacity: 100,
     largeEndcapU: 1, largeEndcapV: 1, roadEndU: 1, roadEndV: 1, alleyEndcapU: 1, alleyEndcapV: 1, parkingEndcapU: 1, parkingEndcapV: 1, endcapU: 1, endcapV: 1, tiling: 1, parkingScale: 1, parkingDepth: 1, parkingSidewalkU: 1, parkingSidewalkV: 1, shiftU: 0, shiftV: 0, mipBias: 0, straighten: 0, offsetX: 0, offsetY: 0, rotation: 0, cracks: 0, crackSize: 100, crackWidth: 100, crackOpacity: 100, crackDepth: 100, crackRotation: 0, crackOffsetX: 0, crackOffsetY: 0, randomness: 50 };
@@ -65,6 +67,20 @@ const curbControls: { key: Key; label: string; min: number; max: number; step: n
     { key: "curbRotation", label: "Rotation", min: 0, max: 360, step: 1 },
     { key: "curbOffsetX", label: "OffsetX", min: -100, max: 100, step: 1 },
     { key: "curbOffsetY", label: "OffsetY", min: -100, max: 100, step: 1 },
+];
+
+// Harbor curbs: like road curbs or own settings (curb tab, game 1.7).
+type HarborCurb = { own: number; mode: number; size: number; jointSpacing: number; jointOpacity: number; depth: number; rotation: number; offsetX: number; offsetY: number; color: number; opacity: number; normal: number; yellow: number };
+type HarborCurbKey = Exclude<keyof HarborCurb, "color" | "opacity">;
+const harborCurbInitial: HarborCurb = { own: 0, mode: 0, size: 100, jointSpacing: 0, jointOpacity: 100, depth: 100, rotation: 0, offsetX: 0, offsetY: 0, color: 0xffffff, opacity: 100, normal: 0, yellow: 0 };
+const harborCurbControls: { key: HarborCurbKey; label: string; min: number; max: number; step: number }[] = [
+    { key: "size", label: "Uv", min: 10, max: 3000, step: 5 },
+    { key: "jointSpacing", label: "CurbJointSpacing", min: 0, max: 500, step: 10 },
+    { key: "jointOpacity", label: "CurbJointOpacity", min: 0, max: 100, step: 1 },
+    { key: "depth", label: "Depth", min: 0, max: 3000, step: 25 },
+    { key: "rotation", label: "Rotation", min: 0, max: 360, step: 1 },
+    { key: "offsetX", label: "OffsetX", min: -100, max: 100, step: 1 },
+    { key: "offsetY", label: "OffsetY", min: -100, max: 100, step: 1 },
 ];
 
 const crossingControls: { key: Key; label: string; min: number; max: number; step: number }[] = [
@@ -182,6 +198,8 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
     const raw = useValue(state$);
     const grassRaw = useValue(grassState$);
     const footpathRaw = useValue(footpathState$);
+    const harborRaw = useValue(harborState$);
+    const harborSidewalkRaw = useValue(harborSidewalkState$);
     const sidewalkRaw = useValue(sidewalkState$);
     const alleyRaw = useValue(alleySidewalkState$);
     const railRaw = useValue(railState$);
@@ -205,7 +223,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
     const [colorStart, setColorStart] = React.useState({ x: 650, y: 100 });
     const { translate } = useLocalization();
     const [open, setOpen] = React.useState(false);
-    const [colorOpen, setColorOpen] = React.useState<"surface" | "crossing" | WearColorKind | null>(null);
+    const [colorOpen, setColorOpen] = React.useState<"surface" | "crossing" | "harborCurb" | WearColorKind | null>(null);
     const [wearTab, setWearTab] = React.useState(false);
     const [profileMode, setProfileMode] = React.useState<ProfileMode | null>(null);
     const profileState = useProfileState();
@@ -250,15 +268,26 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
         try { return { ...initial, ...JSON.parse(footpathRaw) } as State; }
         catch { return initial; }
     }, [footpathRaw]);
+    const harborValue = React.useMemo(() => {
+        try { return { ...initial, show: false, ...JSON.parse(harborRaw) } as State; }
+        catch { return { ...initial, show: false }; }
+    }, [harborRaw]);
+    const harborSidewalkValue = React.useMemo(() => {
+        try { return { ...initial, show: false, ...JSON.parse(harborSidewalkRaw) } as State; }
+        catch { return { ...initial, show: false }; }
+    }, [harborSidewalkRaw]);
     const curbValue = React.useMemo(() => ({ ...sidewalkValue, detail: sidewalkValue.curbMode,
         filterColor: sidewalkValue.curbColor, filterOpacity: sidewalkValue.curbOpacity }), [sidewalkValue]);
+    const harborCurb = { ...harborCurbInitial, ...harborSidewalkValue.curb };
     const railVisible = railValue.show;
-    const values: Record<Surface, State> = { curb: curbValue, footpath: footpathValue, grass: grassValue, road: roadValue, sidewalk: sidewalkValue, alley: alleyValue, rail: railValue, gravel: gravelValue, shoulder: shoulderValue };
-    const surfaces: Surface[] = ["road", "sidewalk", "footpath", "grass", "alley", "gravel", "shoulder", "rail", "curb"];
+    const values: Record<Surface, State> = { curb: curbValue, footpath: footpathValue, harbor: harborValue, harborSidewalk: harborSidewalkValue, grass: grassValue, road: roadValue, sidewalk: sidewalkValue, alley: alleyValue, rail: railValue, gravel: gravelValue, shoulder: shoulderValue };
+    // Tab order: roads, lanes (wear tab), sidewalks, footpath, curb, rail.
+    const tabOrder: (Surface | "wear")[] = ["road", "harbor", "gravel", "wear", "sidewalk", "harborSidewalk", "alley", "shoulder", "grass", "footpath", "curb", "rail"];
+    const surfaces = tabOrder.filter((key): key is Surface => key !== "wear");
     const value = values[surface];
     React.useEffect(() => {
         if (!values[surface].show) setSurface(surfaces.find(key => values[key].show) ?? "road");
-    }, [surface, footpathValue.show, grassValue.show, roadValue.show, sidewalkValue.show, alleyValue.show, railVisible, gravelValue.show, shoulderValue.show]);
+    }, [surface, footpathValue.show, harborValue.show, harborSidewalkValue.show, grassValue.show, roadValue.show, sidewalkValue.show, alleyValue.show, railVisible, gravelValue.show, shoulderValue.show]);
     React.useEffect(() => {
         const local = edits.current[surface] ?? {};
         for (const key of Object.keys(local) as Key[])
@@ -301,11 +330,11 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
         pendingTimer.current = dragging ? null : setTimeout(flushPending, 120);
     };
     if (!surfaces.some(key => values[key].show)) return null;
-    const titles: Record<Surface, string> = { curb: text("Curb", "Curb"), footpath: text("FootpathTitle", "Footpath"), grass: text("GrassTitle", "Sidewalk grass"), road: text("Title", "Road"), sidewalk: text("Sidewalk", "Sidewalk"), alley: text("AlleySidewalk", "Small-road sidewalk"), rail: text("Rail", "Rail"), gravel: text("RoadGravelTitle", "Gravel road"), shoulder: text("GravelShoulderTitle", "Gravel sidewalk") };
+    const titles: Record<Surface, string> = { curb: text("Curb", "Curb"), footpath: text("FootpathTitle", "Footpath"), harbor: text("HarborTitle", "Harbor road"), harborSidewalk: text("HarborSidewalkTitle", "Harbor sidewalk"), grass: text("GrassTitle", "Sidewalk grass"), road: text("Title", "Road"), sidewalk: text("Sidewalk", "Sidewalk"), alley: text("AlleySidewalk", "Small-road sidewalk"), rail: text("Rail", "Rail"), gravel: text("RoadGravelTitle", "Gravel road"), shoulder: text("GravelShoulderTitle", "Gravel sidewalk") };
     const wearTitle = translate("AdvancedGraphics.UI.Graphics.RoadWear", "Road wear") ?? "Road wear";
     const showWear = wearTab && wearVisible;
     const tabTitle = showWear ? wearTitle : titles[surface];
-    const openColorWindow = (kind: "surface" | "crossing" | WearColorKind) => {
+    const openColorWindow = (kind: "surface" | "crossing" | "harborCurb" | WearColorKind) => {
         const rect = mainPanelRef.current?.getBoundingClientRect();
         setColorStart({ x: rect ? rect.right + 24 : position.x + 584, y: rect?.top ?? position.y });
         setColorOpen(kind);
@@ -357,7 +386,15 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 {profileMode && <ProfileBar mode={profileMode} state={profileState} text={text}
                     beforeAction={() => { flushPending(); edits.current = {}; }} />}
                 <div className={styles.surfaceTabs}>
-                    {surfaces.filter(key => values[key].show).map(key => <div key={key} className={styles.tabGroup}>
+                    {tabOrder.map(key => key === "wear" ? (wearVisible && <div key="wear" className={styles.tabGroup}>
+                        <button className={showWear ? styles.selectedTab : ""} onClick={() => { flushPending(); setWearTab(true); }}>{wearTitle}</button>
+                        <Tooltip tooltip={`${translate("AdvancedGraphics.UI.Graphics.WearColorTitle", "Lane wear colour") ?? "Lane wear colour"}`}>
+                            <button className={styles.colorButton} aria-label={`${text("ChooseColor", "Choose color")} – ${wearTitle}`}
+                                onClick={() => { flushPending(); setWearTab(true); openColorWindow("wear"); }}>
+                                <span className={styles.colorSwatch} style={{ backgroundColor: wear.WearEnabled !== 0 && wear.WearColor !== 0xffffff ? colorHex(wear.WearColor) : "transparent" }} />
+                            </button>
+                        </Tooltip>
+                    </div>) : values[key].show && <div key={key} className={styles.tabGroup}>
                         <button className={[!showWear && surface === key && styles.selectedTab, titles[key].length > 13 && styles.longLabel].filter(Boolean).join(" ")} onClick={() => { flushPending(); setWearTab(false); setDraft(values[key]); setSurface(key); }}>{titles[key]}</button>
                         <Tooltip tooltip={`${text("ColorFilter", "Color filter")} – ${titles[key]}`}>
                             <button className={styles.colorButton} aria-label={`${text("ChooseColor", "Choose color")} – ${titles[key]}`}
@@ -369,15 +406,6 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                             </button>
                         </Tooltip>
                     </div>)}
-                    {wearVisible && <div className={styles.tabGroup}>
-                        <button className={showWear ? styles.selectedTab : ""} onClick={() => { flushPending(); setWearTab(true); }}>{wearTitle}</button>
-                        <Tooltip tooltip={`${translate("AdvancedGraphics.UI.Graphics.WearColorTitle", "Lane wear colour") ?? "Lane wear colour"}`}>
-                            <button className={styles.colorButton} aria-label={`${text("ChooseColor", "Choose color")} – ${wearTitle}`}
-                                onClick={() => { flushPending(); setWearTab(true); openColorWindow("wear"); }}>
-                                <span className={styles.colorSwatch} style={{ backgroundColor: wear.WearEnabled !== 0 && wear.WearColor !== 0xffffff ? colorHex(wear.WearColor) : "transparent" }} />
-                            </button>
-                        </Tooltip>
-                    </div>}
                 </div>
             </div>
             <Scrollable key={showWear ? "wear" : surface} className={styles.textureScroll} vertical horizontal={false} trackVisibility="scrollable">
@@ -398,7 +426,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 </button></Tooltip>
                 {controls.filter(control => (control.key === "crackDepth" || control.key === "crackRotation" || control.key === "crackOffsetX" || control.key === "crackOffsetY") ? (surface === "road" || surface === "sidewalk" || surface === "alley") : (control.key === "parkingScale" || control.key === "parkingDepth") ? surface === "road" && roadValue.legacy !== false :
                     (control.key === "parkingSidewalkU" || control.key === "parkingSidewalkV" || control.key === "shiftU" || control.key === "shiftV") ? surface === "sidewalk" :
-                    (surface === "footpath" || surface === "grass" || surface === "shoulder" || surface === "rail" || surface === "gravel") ? ["detail", "uv", "depth", "offsetX", "offsetY", "rotation"].includes(control.key) : true).map(control => (surface === "footpath" || surface === "sidewalk") && control.key === "uv" ? { ...control, min: 10, step: 5 } : surface === "road" ? { ...control, max: ({ cracks: 1200, crackSize: 1800, crackWidth: 1200, crackOpacity: 600 } as Partial<Record<Key, number>>)[control.key] ?? control.max } : control).map((control, index) => <React.Fragment key={`${surface}:${control.key}`}>
+                    (surface === "footpath" || surface === "harbor" || surface === "harborSidewalk" || surface === "grass" || surface === "shoulder" || surface === "rail" || surface === "gravel") ? ["detail", "uv", "depth", "offsetX", "offsetY", "rotation"].includes(control.key) : true).map(control => (surface === "footpath" || surface === "harbor" || surface === "harborSidewalk" || surface === "sidewalk") && control.key === "uv" ? { ...control, min: 10, step: 5 } : surface === "road" ? { ...control, max: ({ cracks: 1200, crackSize: 1800, crackWidth: 1200, crackOpacity: 600 } as Partial<Record<Key, number>>)[control.key] ?? control.max } : control).map((control, index) => <React.Fragment key={`${surface}:${control.key}`}>
                     {(index === 1 || control.key === "cracks" || control.key === "parkingSidewalkU") && <div className={styles.separator} />}
                     {surface === "sidewalk" && control.key === "cracks" &&
                         <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.cracksOn !== false}
@@ -468,6 +496,8 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                             <button className={styles.reset} onClick={() => trigger(group, "openSurfaceTextureFolder", "curb")}>{text("OpenSurfaceTextureFolder", "Open folder")}</button>
                         </div>
                     </>}
+                    {harborSidewalkValue.show && <HarborCurbSection value={harborCurb} text={text}
+                        onOpenColor={() => { flushPending(); openColorWindow("harborCurb"); }} />}
                 </>}
                 {!showWear && surface === "rail" && <>
                     <div className={styles.separator} />
@@ -508,19 +538,26 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
                 </div>
             </Scrollable>
         </div>}
-        {open && generalOpen && <TextureGeneralWindow endcapValues={roadValue} endcapKind={surface === "alley" ? "alley" : surface === "road" ? "parking" : "sidewalk"} normalEnabled={surface === "curb" && draft.curbMode !== 2 ? undefined : normalFlags[["road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb"].indexOf(surface)] === "1"} surfaceTitle={titles[surface]}
+        {open && generalOpen && <TextureGeneralWindow endcapValues={roadValue} endcapKind={surface === "alley" ? "alley" : surface === "road" ? "parking" : "sidewalk"} normalEnabled={surface === "curb" && draft.curbMode !== 2 ? undefined : normalFlags[["road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb", "harbor", "harborSidewalk"].indexOf(surface)] === "1"} surfaceTitle={titles[surface]}
             onNormalChange={enabled => { flushPending(); trigger(group, "setNormalMapEnabled", `${surface}:${enabled ? 1 : 0}`); }} mipBias={roadValue.mipBias} text={text} panelClass={panelClass}
             savedPosition={generalWindowPosition} initialPosition={generalStart}
             onSavePosition={next => trigger(group, "setTextureGeneralWindowPosition", `${next.x.toFixed(1)}:${next.y.toFixed(1)}`)}
             onClose={() => setGeneralOpen(false)}
             onApply={next => { flushPending(); trigger(group, "setRoadSetting", `mipBias:${next}`); }}
             onStraighten={next => { flushPending(); trigger(group, "setRoadSetting", `straighten:${Math.round(next)}`); }} />}
-        {open && colorOpen !== null && colorOpen !== "surface" && colorOpen !== "crossing" && wearVisible && (() => {
+        {open && colorOpen === "harborCurb" && harborSidewalkValue.show &&
+            <ColorFilterWindow surface="curb" mode={harborCurb.mode} title={text("HarborCurbTitle", "Harbor curbs")}
+            color={harborCurb.color} opacity={harborCurb.opacity} text={text}
+            panelClass={panelClass} savedPosition={colorWindowPosition} initialPosition={colorStart}
+            onSavePosition={position => trigger(group, "setColorWindowPosition", `${position.x.toFixed(1)}:${position.y.toFixed(1)}`)}
+            onClose={() => setColorOpen(null)}
+            onApply={(color, opacity) => { flushPending(); trigger(group, "setSurfaceFilterColor", `harborCurb:${color}:${opacity}:${harborCurb.mode}`); }} />}
+        {open && colorOpen !== null && colorOpen !== "surface" && colorOpen !== "crossing" && colorOpen !== "harborCurb" && wearVisible && (() => {
             const kind = colorOpen;
-            const lane = kind === "wear" || kind === "gravel";
-            const key: WearKey = kind === "wear" ? "WearColor" : kind === "gravel" ? "GravelWearColor" : damageColorKeys[kind];
-            const groupTitle = { wear: "", gravel: text("Graphics.GravelWear", "Gravel road lanes"), crack: text("Graphics.WearCrackGroup", "Cracks"), pothole: text("Graphics.WearPotholeGroup", "Potholes"), patch: text("Graphics.WearPatchGroup", "Patches") }[kind];
-            const opacityKey: WearKey | null = kind === "wear" ? "WearColorOpacity" : kind === "gravel" ? "GravelWearColorOpacity" : null;
+            const lane = kind === "wear" || kind === "gravel" || kind === "harbor";
+            const key: WearKey = kind === "wear" ? "WearColor" : kind === "gravel" ? "GravelWearColor" : kind === "harbor" ? "HarborLaneColor" : damageColorKeys[kind];
+            const groupTitle = { wear: "", gravel: text("Graphics.GravelWear", "Gravel road lanes"), harbor: text("Graphics.HarborLane", "Harbor road lanes"), crack: text("Graphics.WearCrackGroup", "Cracks"), pothole: text("Graphics.WearPotholeGroup", "Potholes"), patch: text("Graphics.WearPatchGroup", "Patches") }[kind];
+            const opacityKey: WearKey | null = kind === "wear" ? "WearColorOpacity" : kind === "gravel" ? "GravelWearColorOpacity" : kind === "harbor" ? "HarborLaneColorOpacity" : null;
             return <ColorFilterWindow surface="road" mode={lane ? 0 : 1} showOpacity={lane}
             noneValue={0xffffff}
             presets={[0x191918, 0x30302e, 0x454542, 0x5d5c58, 0x797872, 0x96948c, 0x483e34, 0x615242, 0x786754, 0x93816b, 0xac9b84, 0xc4b7a3]}
@@ -549,6 +586,90 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
 }
 
 
+
+function HarborCurbSection({ value, text, onOpenColor }: { value: HarborCurb; text: (key: string, fallback: string) => string; onOpenColor: () => void }) {
+    const [draft, setDraft] = React.useState<HarborCurb>(value);
+    const edits = React.useRef<Partial<HarborCurb>>({});
+    const pending = React.useRef<{ key: HarborCurbKey; next: number } | null>(null);
+    const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const flush = React.useCallback(() => {
+        if (timer.current !== null) clearTimeout(timer.current);
+        timer.current = null;
+        const change = pending.current;
+        pending.current = null;
+        if (change) trigger(group, "setHarborSidewalkSetting", `curb${change.key[0].toUpperCase()}${change.key.slice(1)}:${change.next}`);
+    }, []);
+    React.useEffect(() => {
+        for (const key of Object.keys(edits.current) as HarborCurbKey[])
+            if (edits.current[key] === value[key]) delete edits.current[key];
+        setDraft({ ...value, ...edits.current });
+    }, [value.own, value.mode, value.size, value.jointSpacing, value.jointOpacity, value.depth, value.rotation, value.offsetX, value.offsetY, value.color, value.opacity, value.normal, value.yellow]);
+    React.useEffect(() => () => flush(), [flush]);
+    const set = (key: HarborCurbKey, next: number, dragging = false) => {
+        if (pending.current && pending.current.key !== key) flush();
+        edits.current[key] = next;
+        setDraft(previous => ({ ...previous, [key]: next }));
+        pending.current = { key, next };
+        if (timer.current !== null) clearTimeout(timer.current);
+        timer.current = dragging ? null : setTimeout(flush, 120);
+    };
+    const toggle = (key: HarborCurbKey, next: number) => { set(key, next); flush(); };
+    return <>
+        <div className={styles.separator} />
+        <div className={styles.damageGroup}><span>{text("HarborCurbTitle", "Harbor curbs")}</span></div>
+        <Tooltip tooltip={text("HarborYellowCurbTip", "Off: the yellow line on the harbor curb becomes grey concrete. On: original line.")}>
+            <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.yellow !== 0}
+                onClick={() => toggle("yellow", draft.yellow !== 0 ? 0 : 1)}>
+                <span className={`${styles.toggleBox} ${draft.yellow !== 0 ? styles.toggleOn : ""}`} aria-hidden="true">{draft.yellow !== 0 ? "✓" : ""}</span>
+                <span>{text("HarborYellowCurb", "Show yellow curb line")}</span>
+            </button>
+        </Tooltip>
+        <div className={styles.source}>
+            {["HarborCurbSame", "HarborCurbOwn"].map((key, mode) =>
+                <button type="button" key={key} aria-pressed={draft.own === mode}
+                    className={draft.own === mode ? styles.selected : ""} onClick={() => toggle("own", mode)}>
+                    {text(key, mode === 0 ? "Like other curbs" : "Custom settings")}
+                </button>)}
+        </div>
+        <p className={styles.textureHint}>{text("HarborCurbHint", "Like other curbs: uses the settings above.")}</p>
+        {draft.own !== 0 && <>
+            <div className={`${styles.textureActions} ${styles.startActions}`}>
+                <button type="button" className={`${styles.reset} ${styles.wearColorButton}`} onClick={() => { flush(); onOpenColor(); }}>
+                    <span className={styles.colorSwatch} style={{ backgroundColor: draft.opacity > 0 && draft.color !== 0xffffff ? colorHex(draft.color) : "transparent" }} />
+                    {text("HarborCurbColor", "Harbor curb colour")}
+                </button>
+            </div>
+            <RoadSlider control={{ key: "mode", label: "Curb", min: 0, max: 2, step: 1 }}
+                label={text("Curb", "Curb")} description={text("CurbModes", "Original / Concrete / Custom")}
+                value={draft.mode} displayValue={[text("Original", "Original"), text("ConcreteCurb", "Concrete curb"), text("Custom", "Custom texture")][Math.max(0, Math.min(2, draft.mode))]}
+                onChange={(next, dragging) => set("mode", next, dragging)} onCommit={flush} />
+            {harborCurbControls.map(control => <RoadSlider key={control.key} control={control}
+                label={text(control.label, control.label)} description={text(control.label, control.label)}
+                value={draft[control.key]} onChange={(next, dragging) => set(control.key, next, dragging)} onCommit={flush} />)}
+            {draft.mode === 2 && <>
+                <p className={styles.textureHint}>{text("HarborCurbFiles", "Curb_BaseColor.png and optional Curb_Normal.png in the HarborSidewalk/Curb folder. Without a valid color texture, the original curb is used.")}</p>
+                <Tooltip tooltip={text("UseCustomNormalHint", "Off: automatic relief. On: use optional custom normals when available.")}>
+                    <button type="button" className={styles.moduleToggle} role="checkbox" aria-checked={draft.normal !== 0}
+                        onClick={() => toggle("normal", draft.normal !== 0 ? 0 : 1)}>
+                        <span className={`${styles.toggleBox} ${draft.normal !== 0 ? styles.toggleOn : ""}`} aria-hidden="true">{draft.normal !== 0 ? "✓" : ""}</span>
+                        <span>{text("UseCustomNormal", "Use custom normal map")}</span>
+                    </button>
+                </Tooltip>
+                <div className={styles.colorActions}>
+                    <button className={styles.reset} onClick={() => { flush(); trigger(group, "reloadSurfaceTexture", "harborCurb"); }}>{text("ReloadSurfaceTexture", "Reload texture")}</button>
+                    <button className={styles.reset} onClick={() => trigger(group, "openSurfaceTextureFolder", "harborCurb")}>{text("OpenSurfaceTextureFolder", "Open folder")}</button>
+                </div>
+            </>}
+            <div className={`${styles.textureActions} ${styles.compactActions}`}>
+                <button type="button" className={styles.reset} onClick={() => {
+                    flush();
+                    edits.current = {};
+                    trigger(group, "setHarborSidewalkSetting", "curbReset:1");
+                }}>{text("ResetHarborCurb", "Reset harbor curbs")}</button>
+            </div>
+        </>}
+    </>;
+}
 
 function TextureGeneralWindow({ endcapValues, endcapKind, normalEnabled, surfaceTitle, onNormalChange, mipBias, text, panelClass, savedPosition, initialPosition, onSavePosition, onClose, onApply, onStraighten }: {
     endcapValues: State; endcapKind: EndcapKind;

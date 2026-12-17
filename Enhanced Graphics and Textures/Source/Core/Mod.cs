@@ -53,6 +53,9 @@ namespace Advanced_Graphics
         internal static RoadGravelSystem RoadGravel;
         internal static GrassSurfaceSystem Grass;
         internal static FootpathSurfaceSystem Footpath;
+        internal static HarborSurfaceSystem Harbor;
+        internal static HarborSidewalkSurfaceSystem HarborSidewalk;
+        internal static HarborAtlasSystem HarborAtlas;
         internal static GravelShoulderSystem GravelShoulder;
         internal static GravelShoulderSurfaceSystem GravelShoulderSurface;
         internal static RoadAsphaltSystem RoadAsphalt;
@@ -82,6 +85,9 @@ namespace Advanced_Graphics
             RoadTireTracks = updateSystem.World.GetOrCreateSystemManaged<RoadTireTrackSystem>();
             updateSystem.UpdateAt<GrassSurfaceSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<FootpathSurfaceSystem>(SystemUpdatePhase.Rendering);
+            updateSystem.UpdateAt<HarborSurfaceSystem>(SystemUpdatePhase.Rendering);
+            updateSystem.UpdateAt<HarborSidewalkSurfaceSystem>(SystemUpdatePhase.Rendering);
+            updateSystem.UpdateAt<HarborAtlasSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<RoadMaterialInspector>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<RailMaterialInspector>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<RailGravelSystem>(SystemUpdatePhase.Rendering);
@@ -116,6 +122,9 @@ namespace Advanced_Graphics
             RoadGravel = updateSystem.World.GetOrCreateSystemManaged<RoadGravelSystem>();
             Grass = updateSystem.World.GetOrCreateSystemManaged<GrassSurfaceSystem>();
             Footpath = updateSystem.World.GetOrCreateSystemManaged<FootpathSurfaceSystem>();
+            Harbor = updateSystem.World.GetOrCreateSystemManaged<HarborSurfaceSystem>();
+            HarborSidewalk = updateSystem.World.GetOrCreateSystemManaged<HarborSidewalkSurfaceSystem>();
+            HarborAtlas = updateSystem.World.GetOrCreateSystemManaged<HarborAtlasSystem>();
             GravelShoulder = updateSystem.World.GetOrCreateSystemManaged<GravelShoulderSystem>();
             GravelShoulderSurface = updateSystem.World.GetOrCreateSystemManaged<GravelShoulderSurfaceSystem>();
             RoadAsphalt = updateSystem.World.GetOrCreateSystemManaged<RoadAsphaltSystem>();
@@ -212,6 +221,7 @@ namespace Advanced_Graphics
             RoadTireTracks?.Release();
             RoadTireTracks = null;
             CurbTexture.Configure(0);
+            CurbTexture.ConfigureHarbor(null);
             ActiveSetting = null;
             ParkingRoadAtlas?.RestoreParkingNow();
             ParkingRoadAtlas = null;
@@ -239,6 +249,12 @@ namespace Advanced_Graphics
             Grass = null;
             Footpath?.RestoreNow();
             Footpath = null;
+            Harbor?.RestoreNow();
+            Harbor = null;
+            HarborAtlas?.RestoreNow();
+            HarborAtlas = null;
+            HarborSidewalk?.RestoreNow();
+            HarborSidewalk = null;
             RoadGravel?.RestoreNow();
             RoadGravel = null;
             GravelShoulder?.RestoreNow();

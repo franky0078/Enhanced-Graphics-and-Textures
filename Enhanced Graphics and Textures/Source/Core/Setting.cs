@@ -9,9 +9,9 @@ using Game.UI;
 namespace Advanced_Graphics
 {
     [FileLocation(nameof(Advanced_Graphics))]
-    [SettingsUITabOrder(MainSection, RoadSection, SidewalkSection, FootpathSection, GrassSection, AlleySidewalkSection, GravelSection, GravelSidewalkSection, RailSection)]
-    [SettingsUIGroupOrder(LauncherGroup, TreeGroup, DetailGroup, CacheGroup, TerrainGroup, ShadowsGroup, SharpnessGroup, RoadWearGroup, TextureGeneralGroup, BloomGroup, SkyGroup, RoadGroup, RoadUvGroup, RoadCrackGroup, RoadPanelGroup, SidewalkGroup, SidewalkUvGroup, SidewalkCrackGroup, FootpathGroup, GrassGroup, AlleySidewalkGroup, AlleySidewalkUvGroup, AlleySidewalkCrackGroup, GravelGroup, ShoulderGroup, RailGroup, RailUvGroup, ResetGroup, AboutGroup)]
-    [SettingsUIShowGroupName(LauncherGroup, TreeGroup, DetailGroup, CacheGroup, TerrainGroup, ShadowsGroup, SharpnessGroup, RoadWearGroup, TextureGeneralGroup, BloomGroup, SkyGroup, RoadGroup, RoadUvGroup, RoadCrackGroup, RoadPanelGroup, SidewalkGroup, SidewalkUvGroup, SidewalkCrackGroup, FootpathGroup, GrassGroup, AlleySidewalkGroup, AlleySidewalkUvGroup, AlleySidewalkCrackGroup, GravelGroup, ShoulderGroup, RailGroup, RailUvGroup, ResetGroup, AboutGroup)]
+    [SettingsUITabOrder(MainSection, RoadSection, SidewalkSection, FootpathSection, HarborSection, HarborSidewalkSection, GrassSection, AlleySidewalkSection, GravelSection, GravelSidewalkSection, RailSection)]
+    [SettingsUIGroupOrder(LauncherGroup, TreeGroup, DetailGroup, CacheGroup, TerrainGroup, ShadowsGroup, SharpnessGroup, RoadWearGroup, TextureGeneralGroup, BloomGroup, SkyGroup, RoadGroup, RoadUvGroup, RoadCrackGroup, RoadPanelGroup, SidewalkGroup, SidewalkUvGroup, SidewalkCrackGroup, FootpathGroup, HarborGroup, HarborSidewalkGroup, GrassGroup, AlleySidewalkGroup, AlleySidewalkUvGroup, AlleySidewalkCrackGroup, GravelGroup, ShoulderGroup, RailGroup, RailUvGroup, ResetGroup, AboutGroup)]
+    [SettingsUIShowGroupName(LauncherGroup, TreeGroup, DetailGroup, CacheGroup, TerrainGroup, ShadowsGroup, SharpnessGroup, RoadWearGroup, TextureGeneralGroup, BloomGroup, SkyGroup, RoadGroup, RoadUvGroup, RoadCrackGroup, RoadPanelGroup, SidewalkGroup, SidewalkUvGroup, SidewalkCrackGroup, FootpathGroup, HarborGroup, HarborSidewalkGroup, GrassGroup, AlleySidewalkGroup, AlleySidewalkUvGroup, AlleySidewalkCrackGroup, GravelGroup, ShoulderGroup, RailGroup, RailUvGroup, ResetGroup, AboutGroup)]
     public sealed partial class Setting : ModSetting
     {
         public const int MaxTextureUvSize = 3000;
@@ -38,11 +38,14 @@ namespace Advanced_Graphics
             Mod.AlleySidewalk?.ReloadCustomTexture();
             Mod.Grass?.ReloadCustomTexture();
             Mod.Footpath?.ReloadCustomTexture();
+            Mod.Harbor?.ReloadCustomTexture();
+            Mod.HarborSidewalk?.ReloadCustomTexture();
             Mod.RoadGravel?.ReloadCustomTexture();
             Mod.GravelShoulderSurface?.ReloadCustomTexture();
             Mod.RailGravel?.ReloadCustomTexture();
             Mod.RailCrossingSurface?.ReloadCustomTexture();
             CurbTexture.Configure(CurbMode, TexturesEnabled ? this : null, true);
+            CurbTexture.ConfigureHarbor(TexturesEnabled ? this : null, true);
         }
 
         private float m_SurfaceTextureMipBias;
@@ -580,6 +583,8 @@ namespace Advanced_Graphics
             WearColor = 0xffffff;
             WearOpacity = WearDepth = WearCrackSize = WearCrackWidth = WearPotholeSize = WearPatchSize = 100;
             WearTireDepth = DefaultTireDepth;
+            WearTireNewRoads = DefaultTireNewRoads;
+            ResetHarborTireTracks();
             WearCrackOpacity = WearCrackDepth = WearPotholeOpacity = WearPotholeDepth = WearPatchOpacity = WearPatchDepth = 100;
             WearCracks = WearPotholes = WearPatches = WearCrackAngle = WearPotholeAngle = WearPatchAngle = 0;
             WearCrackGloss = WearPotholeGloss = WearPatchGloss = -1;
@@ -600,6 +605,7 @@ namespace Advanced_Graphics
             GravelWearColor = 0xffffff;
             GravelWearOpacity = GravelWearDepth = 100;
             GravelWearGloss = -1;
+            ResetHarborLane();
             ResetRailCrossing();
             UseRoadNormalMap = UseSidewalkNormalMap = UseAlleySidewalkNormalMap = UseRoadGravelNormalMap = UseGravelShoulderNormalMap = UseRailNormalMap = UseGrassNormalMap = false;
             SurfaceTextureMipBias = 0f;
@@ -651,9 +657,12 @@ namespace Advanced_Graphics
             SidewalkJunctionOverlay = false;
             SidewalkJunctionParking = false;
             ResetCurb();
+            ResetHarborCurb();
             SetSidewalkDefaults();
             SetGrassDefaults();
             SetFootpathDefaults();
+            SetHarborDefaults();
+            SetHarborSidewalkDefaults();
             SetAlleySidewalkDefaults();
             ResetRailDefaults();
             ResetRoadGravelDefaults();
@@ -772,6 +781,7 @@ namespace Advanced_Graphics
             timer?.Mark("graphics");
             bool textures = TexturesEnabled;
             CurbTexture.Configure(CurbMode, textures ? this : null);
+            CurbTexture.ConfigureHarbor(textures ? this : null);
             timer?.Mark("curb");
             Mod.RoadGravel?.Configure((textures && RoadGravelEnabled) && (RoadGravelDetail != 0 || RoadGravelUvSizePercent != DefaultScaledUvSize ||
                 RoadGravelDepthStrengthPercent != 0 || TextureColorFilter.IsActive(RoadGravelFilterColor, RoadGravelFilterOpacityPercent) || RoadGravelUvOffsetX != 0 || RoadGravelUvOffsetY != 0 || RoadGravelUvRotation != 0), RoadGravelDetail,
@@ -821,8 +831,11 @@ namespace Advanced_Graphics
             Mod.AlleySidewalk?.UpdateTextureSampling();
             ApplyGrassToSystem();
             ApplyFootpathToSystem();
+            ApplyHarborToSystem();
+            ApplyHarborSidewalkToSystem();
             timer?.Mark("grass and footpath");
             Mod.Footpath?.UpdateTextureSampling();
+            Mod.Harbor?.UpdateTextureSampling();
             Mod.Grass?.UpdateTextureSampling();
             Mod.RoadGravel?.UpdateTextureSampling();
             Mod.GravelShoulderSurface?.UpdateTextureSampling();

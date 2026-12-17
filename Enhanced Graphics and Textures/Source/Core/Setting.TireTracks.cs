@@ -67,5 +67,29 @@ namespace Advanced_Graphics
         [SettingsUIDisableByCondition(typeof(Setting), nameof(WearTireTracksDisabled))]
         [SettingsUIButton]
         public bool ReloadTireTracks { set { if (value) Mod.RoadTireTracks?.Reload(); } }
+
+        // Harbor roads can carry more tracks than other roads.
+        internal const int DefaultHarborTireRoadDensity = 60, DefaultHarborTireJunctionChance = 80, DefaultHarborTireJunctionAmount = 3, DefaultHarborTireOpacity = 80;
+        // Track width in % (trucks are wider); track opacity on new roads.
+        internal const int DefaultHarborTireWidth = 100, DefaultTireNewRoads = 30;
+
+        [SettingsUIHidden] public int WearTireNewRoads { get; set; } = DefaultTireNewRoads;
+        [SettingsUIHidden] public int WearTireHarborWidth { get; set; } = DefaultHarborTireWidth;
+
+        [SettingsUIHidden] public bool WearTireHarbor { get; set; }
+        [SettingsUIHidden] public int WearTireHarborRoadDensity { get; set; } = DefaultHarborTireRoadDensity;
+        [SettingsUIHidden] public int WearTireHarborJunctionChance { get; set; } = DefaultHarborTireJunctionChance;
+        [SettingsUIHidden] public int WearTireHarborJunctionAmount { get; set; } = DefaultHarborTireJunctionAmount;
+        [SettingsUIHidden] public int WearTireHarborOpacity { get; set; } = DefaultHarborTireOpacity;
+
+        internal void ResetHarborTireTracks()
+        {
+            WearTireHarbor = false;
+            WearTireHarborRoadDensity = DefaultHarborTireRoadDensity;
+            WearTireHarborJunctionChance = DefaultHarborTireJunctionChance;
+            WearTireHarborJunctionAmount = DefaultHarborTireJunctionAmount;
+            WearTireHarborOpacity = DefaultHarborTireOpacity;
+            WearTireHarborWidth = DefaultHarborTireWidth;
+        }
     }
 }

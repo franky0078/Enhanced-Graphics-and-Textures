@@ -197,6 +197,9 @@ namespace Advanced_Graphics
             if (Changed(curb)) CurbTexture.Configure(s.CurbMode, s.TexturesEnabled ? s : null, true);
             if (Changed("AlleySidewalk")) Mod.AlleySidewalk?.ReloadCustomTexture();
             if (Changed("Footpath")) Mod.Footpath?.ReloadCustomTexture();
+            if (Changed("Harbor")) Mod.Harbor?.ReloadCustomTexture();
+            if (Changed("HarborSidewalk")) Mod.HarborSidewalk?.ReloadCustomTexture();
+            if (Changed(System.IO.Path.Combine("HarborSidewalk", "Curb"))) CurbTexture.ConfigureHarbor(s.TexturesEnabled ? s : null, true);
             if (Changed("Grass")) Mod.Grass?.ReloadCustomTexture();
             if (Changed("Gravel")) Mod.RoadGravel?.ReloadCustomTexture();
             if (Changed("GravelSidewalk")) Mod.GravelShoulderSurface?.ReloadCustomTexture();

@@ -17,6 +17,8 @@ namespace Advanced_Graphics
         internal static string Sidewalk => Path.Combine(Root, "Sidewalk");
         internal static string AlleySidewalk => Path.Combine(Root, "AlleySidewalk");
         internal static string Footpath => Path.Combine(Root, "Footpath");
+        internal static string Harbor => Path.Combine(Root, "Harbor");
+        internal static string HarborSidewalk => Path.Combine(Root, "HarborSidewalk");
         internal static string Grass => Path.Combine(Root, "Grass");
         internal static string Rail => Path.Combine(Root, "Rail");
         internal static string RailCrossing => Path.Combine(Rail, "Crossing");
@@ -24,7 +26,7 @@ namespace Advanced_Graphics
         internal static string GravelShoulder => Path.Combine(Root, "GravelSidewalk");
         internal static void EnsureDirectories()
         {
-            var folders = new[] { Road, RoadCracks, RoadTireTracks, Footpath, Grass, Sidewalk, AlleySidewalk, Rail, RailCrossing, RoadGravel, GravelShoulder };
+            var folders = new[] { Road, RoadCracks, RoadTireTracks, Footpath, Harbor, HarborSidewalk, Grass, Sidewalk, AlleySidewalk, Rail, RailCrossing, RoadGravel, GravelShoulder };
             foreach (string folder in folders)
             {
                 try { Directory.CreateDirectory(folder); }

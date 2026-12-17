@@ -178,12 +178,30 @@ namespace Advanced_Graphics
         private static bool IsParkingAtlasPiece(string name) =>
             !string.IsNullOrEmpty(name) && name.EndsWith(" Mesh", StringComparison.Ordinal);
 
-        private static void SetParkingMode(bool parking)
+        private static void SetParkingMode(bool parking, bool harbor = false)
         {
             s_ParkingMode = parking;
+            s_HarborMode = harbor;
             s_ParkingOnRoad = false;
-            s_WalkLeft = parking ? ParkingLeftUv : LeftUv;
-            s_WalkRight = parking ? ParkingRightUv : RightUv;
+            s_WalkLeft = s_HarborMode ? HarborLeftUv : parking ? ParkingLeftUv : LeftUv;
+            s_WalkRight = s_HarborMode ? HarborRightUv : parking ? ParkingRightUv : RightUv;
+        }
+
+        // Harbor roads with sidewalk (not the gate roads, which count as alleys).
+        private static bool IsHarborPrefab(PrefabBase prefab) =>
+            prefab != null && prefab.name != null && prefab.name.StartsWith("Harbor", StringComparison.Ordinal) &&
+            prefab.name.IndexOf("Gate", StringComparison.Ordinal) < 0;
+
+        // Harbor junction or transition to another road; continuations stay vanilla.
+        private bool AtHarborJunction(Entity road, Entity prefabEntity, Entity node)
+        {
+            if (!EntityManager.HasBuffer<ConnectedEdge>(node)) return false;
+            var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true);
+            if (edges.Length >= 3) return true;
+            if (edges.Length != 2) return false;
+            var other = edges[0].m_Edge == road ? edges[1].m_Edge : edges[0].m_Edge;
+            if (other == road || !EntityManager.HasComponent<PrefabRef>(other)) return false;
+            return EntityManager.GetComponentData<PrefabRef>(other).m_Prefab != prefabEntity;
         }
 
         private bool EdgeDirection(Entity edge, bool start, out float2 direction)

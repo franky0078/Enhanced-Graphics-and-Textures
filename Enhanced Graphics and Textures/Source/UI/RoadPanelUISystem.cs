@@ -20,12 +20,14 @@ namespace Advanced_Graphics
         private string m_GravelState = "{}", m_ShoulderState = "{}";
         private string m_GrassState = "{}";
         private string m_FootpathState = "{}";
+        private string m_HarborState = "{}";
+        private string m_HarborSidewalkState = "{}";
         private string m_NormalMapFlags = "", m_ColorWindowState = "{}", m_TextureGeneralWindowState = "{}";
         private bool m_SavePending, m_StateDirty = true;
         private float m_SaveAt, m_StateAt;
         // All editor states are rebuilt at most every 0.1 s (immediately after an edit) instead of every frame.
         private const float StateInterval = 0.1f;
-        private static readonly string[] NormalMapKeys = { "road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb" };
+        private static readonly string[] NormalMapKeys = { "road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb", "harbor", "harborSidewalk" };
 
         public override GameMode gameMode => GameMode.GameOrEditor;
 
@@ -69,6 +71,14 @@ namespace Advanced_Graphics
                     if (openFolder) s.OpenFootpathTextureFolder = true;
                     else s.ReloadFootpathTexture = true;
                     break;
+                case "harbor":
+                    if (openFolder) s.OpenHarborTextureFolder = true;
+                    else s.ReloadHarborTexture = true;
+                    break;
+                case "harborSidewalk":
+                    if (openFolder) s.OpenHarborSidewalkTextureFolder = true;
+                    else s.ReloadHarborSidewalkTexture = true;
+                    break;
                 case "grass":
                     if (openFolder) s.OpenGrassTextureFolder = true;
                     else s.ReloadGrassTexture = true;
@@ -96,6 +106,18 @@ namespace Advanced_Graphics
                         catch (Exception ex) { Mod.log.Error(ex, "Could not open curb texture folder."); }
                     }
                     else CurbTexture.Configure(s.CurbMode, s.TexturesEnabled ? s : null, true);
+                    break;
+                case "harborCurb":
+                    if (openFolder)
+                    {
+                        try
+                        {
+                            System.IO.Directory.CreateDirectory(CurbTexture.Harbor.Folder);
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CurbTexture.Harbor.Folder) { UseShellExecute = true });
+                        }
+                        catch (Exception ex) { Mod.log.Error(ex, "Could not open harbor curb texture folder."); }
+                    }
+                    else CurbTexture.ConfigureHarbor(s.TexturesEnabled ? s : null, true);
                     break;
                 case "railCrossing":
                     if (openFolder) s.OpenRailCrossingFolder();
@@ -137,6 +159,10 @@ namespace Advanced_Graphics
             AddUpdateBinding(new GetterValueBinding<string>(Group, "footpathSettings", () => m_FootpathState));
             AddTrigger("setGrassSetting", ChangeGrassSetting);
             AddTrigger("setFootpathSetting", ChangeFootpathSetting);
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "harborSettings", () => m_HarborState));
+            AddTrigger("setHarborSetting", ChangeHarborSetting);
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "harborSidewalkSettings", () => m_HarborSidewalkState));
+            AddTrigger("setHarborSidewalkSetting", ChangeHarborSidewalkSetting);
             AddTrigger("reloadGrassTexture", _ => Mod.Grass?.ReloadCustomTexture());
             AddTrigger("reloadFootpathTexture", _ => Mod.Footpath?.ReloadCustomTexture());
             AddTrigger("reloadGravelTexture", _ => Mod.RoadGravel?.ReloadCustomTexture());
@@ -176,6 +202,8 @@ namespace Advanced_Graphics
             m_RailState = BuildRailState(s);
             m_GrassState = BuildGrassState(s);
             m_FootpathState = BuildFootpathState(s);
+            m_HarborState = BuildHarborState(s);
+            m_HarborSidewalkState = BuildHarborSidewalkState(s);
             m_GravelState = BuildGravelState(s, false);
             m_ShoulderState = BuildGravelState(s, true);
             var flags = new StringBuilder(NormalMapKeys.Length * 2);
@@ -229,6 +257,13 @@ namespace Advanced_Graphics
                 s.CurbColor = color;
                 s.CurbOpacity = opacity;
                 m_SidewalkState = BuildSidewalkState(s);
+            }
+            else if (parts[0] == "harborCurb")
+            {
+                if (mode >= 0 && mode != s.HarborCurbMode) return;
+                s.HarborCurbColor = color;
+                s.HarborCurbOpacity = opacity;
+                m_HarborSidewalkState = BuildHarborSidewalkState(s);
             }
             else if (parts[0] == "railCrossing")
             {
@@ -561,6 +596,105 @@ namespace Advanced_Graphics
             }
             s.ApplyToSystem();
             m_FootpathState = BuildFootpathState(s);
+            m_SavePending = true;
+            m_SaveAt = UnityEngine.Time.unscaledTime + 0.6f;
+        }
+
+        // Harbor roads only exist from game 1.7 (surface assets).
+        private static string BuildHarborState(Setting s)
+        {
+            if (s == null) return "{}";
+            return "{\"filterColor\":" + s.HarborFilterColor + ",\"filterOpacity\":" + s.HarborFilterOpacityPercent +
+                ",\"show\":" + (s.ShowAppButton && s.TexturesEnabled && SurfaceNames.SurfaceAssets ? "true" : "false") +
+                ",\"enabled\":" + (s.HarborEnabled ? "true" : "false") +
+                ",\"detail\":" + s.HarborDetail +
+                ",\"uv\":" + s.HarborUvSizePercent +
+                ",\"depth\":" + s.HarborDepthStrengthPercent +
+                ",\"offsetX\":" + s.HarborUvOffsetX +
+                ",\"offsetY\":" + s.HarborUvOffsetY +
+                ",\"rotation\":" + s.HarborUvRotation + "}";
+        }
+
+        private void ChangeHarborSetting(string request)
+        {
+            var s = Mod.ActiveSetting;
+            if (s == null || string.IsNullOrEmpty(request)) return;
+            if (request == "reset") { s.ResetHarbor = true; m_HarborState = BuildHarborState(s); return; }
+            int separator = request.IndexOf(':');
+            if (separator <= 0 || !int.TryParse(request.Substring(separator + 1), out int value)) return;
+            switch (request.Substring(0, separator))
+            {
+                case "enabled": s.HarborEnabled = value != 0; break;
+                case "detail": s.HarborDetail = Clamp(value, 0, 2); break;
+                case "uv": s.HarborUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
+                case "depth": s.HarborDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
+                case "offsetX": s.HarborUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
+                case "offsetY": s.HarborUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
+                case "rotation": s.HarborUvRotation = Clamp(value, 0, 360); break;
+                default: return;
+            }
+            s.ApplyToSystem();
+            m_HarborState = BuildHarborState(s);
+            m_SavePending = true;
+            m_SaveAt = UnityEngine.Time.unscaledTime + 0.6f;
+        }
+
+        // Harbor sidewalk panels and the yellow curb line in the harbor atlas.
+        private static string BuildHarborSidewalkState(Setting s)
+        {
+            if (s == null) return "{}";
+            return "{\"filterColor\":" + s.HarborSidewalkFilterColor + ",\"filterOpacity\":" + s.HarborSidewalkFilterOpacityPercent +
+                ",\"show\":" + (s.ShowAppButton && s.TexturesEnabled && SurfaceNames.SurfaceAssets ? "true" : "false") +
+                ",\"enabled\":" + (s.HarborSidewalkEnabled ? "true" : "false") +
+                ",\"yellow\":" + (s.HarborYellowCurbLine ? "true" : "false") +
+                ",\"detail\":" + s.HarborSidewalkDetail +
+                ",\"uv\":" + s.HarborSidewalkUvSizePercent +
+                ",\"depth\":" + s.HarborSidewalkDepthStrengthPercent +
+                ",\"offsetX\":" + s.HarborSidewalkUvOffsetX +
+                ",\"offsetY\":" + s.HarborSidewalkUvOffsetY +
+                ",\"rotation\":" + s.HarborSidewalkUvRotation +
+                ",\"curb\":{\"own\":" + (s.HarborCurbOwn ? 1 : 0) + ",\"mode\":" + s.HarborCurbMode +
+                ",\"size\":" + s.HarborCurbSize + ",\"jointSpacing\":" + s.HarborCurbJointSpacing +
+                ",\"jointOpacity\":" + s.HarborCurbJointOpacity + ",\"depth\":" + s.HarborCurbDepth +
+                ",\"rotation\":" + s.HarborCurbRotation + ",\"offsetX\":" + s.HarborCurbOffsetX +
+                ",\"offsetY\":" + s.HarborCurbOffsetY + ",\"color\":" + s.HarborCurbColor +
+                ",\"opacity\":" + s.HarborCurbOpacity + ",\"normal\":" + (s.HarborCurbNormalMap ? 1 : 0) +
+                ",\"yellow\":" + (s.HarborYellowCurbLine ? 1 : 0) + "}}";
+        }
+
+        private void ChangeHarborSidewalkSetting(string request)
+        {
+            var s = Mod.ActiveSetting;
+            if (s == null || string.IsNullOrEmpty(request)) return;
+            if (request == "reset") { s.ResetHarborSidewalk = true; m_HarborSidewalkState = BuildHarborSidewalkState(s); return; }
+            int separator = request.IndexOf(':');
+            if (separator <= 0 || !int.TryParse(request.Substring(separator + 1), out int value)) return;
+            switch (request.Substring(0, separator))
+            {
+                case "enabled": s.HarborSidewalkEnabled = value != 0; break;
+                case "yellow": s.HarborYellowCurbLine = value != 0; break;
+                case "detail": s.HarborSidewalkDetail = Clamp(value, 0, 2); break;
+                case "uv": s.HarborSidewalkUvSizePercent = Clamp(value, 10, Setting.MaxTextureUvSize); break;
+                case "depth": s.HarborSidewalkDepthStrengthPercent = Clamp(value, 0, Setting.MaxTextureDepthStrength); break;
+                case "offsetX": s.HarborSidewalkUvOffsetX = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
+                case "offsetY": s.HarborSidewalkUvOffsetY = Clamp(value, 0, Setting.MaxTextureUvOffset); break;
+                case "rotation": s.HarborSidewalkUvRotation = Clamp(value, 0, 360); break;
+                case "curbOwn": s.HarborCurbOwn = value != 0; break;
+                case "curbReset": s.ResetHarborCurb(); break;
+                case "curbMode": s.HarborCurbMode = Clamp(value, 0, 2); break;
+                case "curbSize": s.HarborCurbSize = Clamp(value, 10, 3000); break;
+                case "curbJointSpacing": s.HarborCurbJointSpacing = Clamp(value, 0, 500); break;
+                case "curbJointOpacity": s.HarborCurbJointOpacity = Clamp(value, 0, 100); break;
+                case "curbDepth": s.HarborCurbDepth = Clamp(value, 0, 3000); break;
+                case "curbRotation": s.HarborCurbRotation = Clamp(value, 0, 360); break;
+                case "curbOffsetX": s.HarborCurbOffsetX = Clamp(value, -100, 100); break;
+                case "curbOffsetY": s.HarborCurbOffsetY = Clamp(value, -100, 100); break;
+                case "curbNormal": s.HarborCurbNormalMap = value != 0; break;
+                case "curbYellow": s.HarborYellowCurbLine = value != 0; break;
+                default: return;
+            }
+            s.ApplyToSystem();
+            m_HarborSidewalkState = BuildHarborSidewalkState(s);
             m_SavePending = true;
             m_SaveAt = UnityEngine.Time.unscaledTime + 0.6f;
         }

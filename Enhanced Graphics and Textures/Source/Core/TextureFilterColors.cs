@@ -68,7 +68,10 @@ namespace Advanced_Graphics
         public int SidewalkConcreteBaseColorVersion { get; set; }
 
         private bool m_FilterProfilesReady;
-        private readonly int[][][] m_FilterProfiles = new int[8][][];
+        private readonly int[][][] m_FilterProfiles = new int[HarborSidewalkFilter + 1][][];
+
+        // Texture mode owning a filter slot (8/9 = harbor road/sidewalk).
+        private int FilterTextureMode(int filter) => GetTextureMode(filter == HarborFilter ? HarborSurface : filter == HarborSidewalkFilter ? HarborSidewalkSurface : filter);
 
         private static int[][] NeutralFilterProfiles() => new[] {
             new[] { 0xffffff, 0 }, new[] { 0xffffff, 0 }, new[] { 0xffffff, 0 } };
@@ -85,6 +88,8 @@ namespace Advanced_Graphics
                 case 5: return new[] { RailFilterColor, RailFilterOpacityPercent };
                 case 6: return new[] { GrassFilterColor, GrassFilterOpacityPercent };
                 case 7: return new[] { FootpathFilterColor, FootpathFilterOpacityPercent };
+                case HarborFilter: return new[] { HarborFilterColor, HarborFilterOpacityPercent };
+                case HarborSidewalkFilter: return new[] { HarborSidewalkFilterColor, HarborSidewalkFilterOpacityPercent };
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
         }
@@ -101,6 +106,8 @@ namespace Advanced_Graphics
                 case 5: RailFilterColor = values[0]; RailFilterOpacityPercent = values[1]; break;
                 case 6: GrassFilterColor = values[0]; GrassFilterOpacityPercent = values[1]; break;
                 case 7: FootpathFilterColor = values[0]; FootpathFilterOpacityPercent = values[1]; break;
+                case HarborFilter: HarborFilterColor = values[0]; HarborFilterOpacityPercent = values[1]; break;
+                case HarborSidewalkFilter: HarborSidewalkFilterColor = values[0]; HarborSidewalkFilterOpacityPercent = values[1]; break;
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
         }
@@ -111,7 +118,8 @@ namespace Advanced_Graphics
             for (int surface = 0; surface < m_FilterProfiles.Length; surface++)
             {
                 var profiles = NeutralFilterProfiles();
-                bool valid = surfaces.Length == m_FilterProfiles.Length;
+                // Older saves lack the harbor slots; missing slots start neutral.
+                bool valid = surface < surfaces.Length && surfaces.Length > 1;
                 var modes = valid ? surfaces[surface].Split(';') : new string[0];
                 valid = valid && modes.Length == 3;
                 for (int mode = 0; valid && mode < 3; mode++)
@@ -128,10 +136,10 @@ namespace Advanced_Graphics
                 if (!valid)
                 {
                     profiles = NeutralFilterProfiles();
-                    profiles[GetTextureMode(surface)] = ReadSurfaceFilter(surface);
+                    profiles[FilterTextureMode(surface)] = ReadSurfaceFilter(surface);
                 }
                 m_FilterProfiles[surface] = profiles;
-                WriteSurfaceFilter(surface, profiles[GetTextureMode(surface)]);
+                WriteSurfaceFilter(surface, profiles[FilterTextureMode(surface)]);
             }
 
             if (SidewalkConcreteBaseColorVersion < 1)
@@ -165,7 +173,7 @@ namespace Advanced_Graphics
         {
             if (!m_FilterProfilesReady || m_RestoringTextureMode) return;
             for (int surface = 0; surface < m_FilterProfiles.Length; surface++)
-                m_FilterProfiles[surface][GetTextureMode(surface)] = ReadSurfaceFilter(surface);
+                m_FilterProfiles[surface][FilterTextureMode(surface)] = ReadSurfaceFilter(surface);
             SaveFilterModeProfiles();
         }
 
@@ -183,7 +191,7 @@ namespace Advanced_Graphics
                 return;
             }
             m_FilterProfiles[surface] = NeutralFilterProfiles();
-            WriteSurfaceFilter(surface, m_FilterProfiles[surface][GetTextureMode(surface)]);
+            WriteSurfaceFilter(surface, m_FilterProfiles[surface][FilterTextureMode(surface)]);
             SaveFilterModeProfiles();
         }
 
@@ -199,6 +207,8 @@ namespace Advanced_Graphics
                 case "rail": return 5;
                 case "grass": return 6;
                 case "footpath": return 7;
+                case "harbor": return HarborFilter;
+                case "harborSidewalk": return HarborSidewalkFilter;
                 default: return -1;
             }
         }
@@ -206,7 +216,7 @@ namespace Advanced_Graphics
         internal bool SetFilterColor(string surface, int color, int opacityPercent, int expectedMode = -1)
         {
             int index = FilterSurfaceIndex(surface);
-            if (index < 0 || (expectedMode >= 0 && expectedMode != GetTextureMode(index))) return false;
+            if (index < 0 || (expectedMode >= 0 && expectedMode != FilterTextureMode(index))) return false;
             color = System.Math.Max(0, System.Math.Min(0xffffff, color));
             opacityPercent = System.Math.Max(0, System.Math.Min(100, opacityPercent));
             switch (surface)
@@ -218,6 +228,8 @@ namespace Advanced_Graphics
                 case "shoulder": GravelShoulderFilterColor = color; GravelShoulderFilterOpacityPercent = opacityPercent; break;
                 case "grass": GrassFilterColor = color; GrassFilterOpacityPercent = opacityPercent; break;
                 case "footpath": FootpathFilterColor = color; FootpathFilterOpacityPercent = opacityPercent; break;
+                case "harbor": HarborFilterColor = color; HarborFilterOpacityPercent = opacityPercent; break;
+                case "harborSidewalk": HarborSidewalkFilterColor = color; HarborSidewalkFilterOpacityPercent = opacityPercent; break;
                 case "rail": RailFilterColor = color; RailFilterOpacityPercent = opacityPercent; break;
                 default: return false;
             }

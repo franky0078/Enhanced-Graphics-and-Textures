@@ -33,15 +33,15 @@ namespace Advanced_Graphics
 
         private Runtime Build(Entity source, NetCompositionMeshRef meshRef, NetCompositionData compositionData,
             EdgeNodeGeometry geometry, EdgeGeometry edgeGeometry, bool start, List<SourceFrame> external = null, bool sidewalkEnd = false,
-            CapInfo capInfo = null, bool parking = false, Entity edgeComposition = default)
+            CapInfo capInfo = null, bool parking = false, Entity edgeComposition = default, bool harbor = false)
         {
-            SetParkingMode(parking);
+            SetParkingMode(parking, harbor);
             m_ParkingStrips = null;
             m_ParkingEdgeComposition = edgeComposition;
             try
             {
                 var runtime = BuildCore(source, meshRef, compositionData, geometry, edgeGeometry, start, external, sidewalkEnd, capInfo);
-                if (runtime != null) { runtime.Parking = parking; runtime.RoadFrames = s_ParkingOnRoad; }
+                if (runtime != null) { runtime.Parking = parking && !harbor; runtime.RoadFrames = s_ParkingOnRoad; }
                 return runtime;
             }
             finally
@@ -87,7 +87,8 @@ namespace Advanced_Graphics
                 m_ReshapeExtra = null;
                 m_ReshapeDrop = null;
                 m_ReshapeFill = null;
-                if (external != null)
+                // Harbor gate nodes keep the game's curb shape; only the sidewalk tiles are remapped.
+                if (external != null && !s_HarborMode)
                 {
                     m_Reshaped = new Dictionary<Entity, MeshVertex[]>();
                     m_ReshapeMap = new Dictionary<Entity, int[]>();
@@ -146,6 +147,19 @@ namespace Advanced_Graphics
                         }
                 }
 
+                if (external != null && s_HarborMode)
+                {
+                    m_Reshaped = new Dictionary<Entity, MeshVertex[]>();
+                    foreach (var piece in pieces)
+                    {
+                        if (m_Reshaped.ContainsKey(piece.m_Piece) || !IsHarborRampPiece(piece.m_Piece)) continue;
+                        var narrowed = NarrowHarborCurb(EntityManager.GetBuffer<MeshVertex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray(),
+                            EntityManager.GetBuffer<MeshUV0>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray(),
+                            p => ProjectToWorld(p, piece, meshData, geometry, compositionData));
+                        if (narrowed != null) { m_Reshaped[piece.m_Piece] = narrowed; m_RampsReshaped++; }
+                    }
+                }
+
                 if (s_ParkingMode)
                 {
                     m_ParkingStrips = BuildParkingStrips(pieces, meshData, geometry, compositionData, edgeGeometry, start);
@@ -184,7 +198,7 @@ namespace Advanced_Graphics
                 }
                 for (int i = 0; i < pieces.Length; i++)
                 {
-                    bool tileParking = s_ParkingMode && IsParkingAtlasPiece(
+                    bool tileParking = s_ParkingMode && !s_HarborMode && IsParkingAtlasPiece(
                         m_Prefabs.TryGetPrefab<PrefabBase>(pieces[i].m_Piece, out var piecePrefab) && piecePrefab != null ? piecePrefab.name : null);
                     if (split[i] != null)
                     {
@@ -224,7 +238,7 @@ namespace Advanced_Graphics
                 runtime.Created.Add(mesh);
                 s_RuntimeMeshes.Add(mesh);
                 if (capInfo == null) s_CornerMeshes.Add(mesh);
-                if (s_ParkingMode) s_ParkingCornerMeshes.Add(mesh);
+                if (s_ParkingMode && !s_HarborMode) s_ParkingCornerMeshes.Add(mesh);
                 var data = meshData;
                 data.m_AvailableLayers = 0;
                 data.m_State &= ~MeshFlags.Default;

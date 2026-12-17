@@ -41,6 +41,13 @@ namespace Advanced_Graphics
             (name.StartsWith("Grass01_Normal", StringComparison.Ordinal) ||
              name.StartsWith("RoadGrass", StringComparison.Ordinal) && name.IndexOf("_WorldspaceNormal_", StringComparison.Ordinal) > 0);
 
+        // Game 1.7 harbor roads: HarborIntersectionMiddle400cm worldspace maps.
+        internal static bool IsHarborColor(string name) => name != null &&
+            name.StartsWith("Harbor", StringComparison.Ordinal) && name.IndexOf("_WorldspaceBaseColor_", StringComparison.Ordinal) > 0;
+
+        internal static bool IsHarborNormal(string name) => name != null &&
+            name.StartsWith("Harbor", StringComparison.Ordinal) && name.IndexOf("_WorldspaceNormal_", StringComparison.Ordinal) > 0;
+
         internal static bool StartsWithAny(string name, string[] prefixes)
         {
             if (name == null) return false;

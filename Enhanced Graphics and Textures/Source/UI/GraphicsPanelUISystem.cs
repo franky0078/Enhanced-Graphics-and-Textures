@@ -107,6 +107,8 @@ namespace Advanced_Graphics
                 {
                     foreach (var name in GravelWearKeys) ResetValue(s, name);
                 }
+                else if (input == "harborLane") s.ResetHarborLane();
+                else if (input == "WearTireHarbor") s.ResetHarborTireTracks();
                 else if (input == "crack" || input == "pothole" || input == "patch")
                 {
                     // Reset one kind of damage.
@@ -130,6 +132,13 @@ namespace Advanced_Graphics
                     case "WearTireJunctionMode": s.WearTireJunctionMode = (Setting.TireJunctionTracks)ClampInt(value, 0, 2); break;
                     case "WearTireOpacity": s.WearTireOpacity = ClampInt(value, 0, Setting.MaxTireOpacity); break;
                     case "WearTireDepth": s.WearTireDepth = ClampInt(value, 0, 400); break;
+                    case "WearTireHarbor": s.WearTireHarbor = value != 0; break;
+                    case "WearTireHarborRoadDensity": s.WearTireHarborRoadDensity = ClampInt(value, 0, Setting.MaxTireRoadDensity); break;
+                    case "WearTireHarborJunctionChance": s.WearTireHarborJunctionChance = ClampInt(value, 0, 100); break;
+                    case "WearTireHarborJunctionAmount": s.WearTireHarborJunctionAmount = ClampInt(value, 1, 8); break;
+                    case "WearTireHarborOpacity": s.WearTireHarborOpacity = ClampInt(value, 0, Setting.MaxTireOpacity); break;
+                    case "WearTireHarborWidth": s.WearTireHarborWidth = ClampInt(value, 50, 250); break;
+                    case "WearTireNewRoads": s.WearTireNewRoads = ClampInt(value, 0, 100); break;
                     case "WearEnabled": s.WearEnabled = value != 0; break;
                     case "WearHidden": s.WearHidden = value != 0; break;
                     case "WearOpacity": s.WearOpacity = ClampInt(value, 0, 300); break;
@@ -144,6 +153,12 @@ namespace Advanced_Graphics
                     case "GravelWearGloss": s.GravelWearGloss = ClampInt(value, -1, 100); break;
                     case "GravelWearColor": s.GravelWearColor = ClampInt(value, 0, 16777215); s.GravelWearColorSelected = true; break;
                     case "GravelWearColorOpacity": s.GravelWearColorOpacity = ClampInt(value, 0, 100); break;
+                    case "HarborLaneEnabled": s.HarborLaneEnabled = value != 0; break;
+                    case "HarborLaneDepth": s.HarborLaneDepth = ClampInt(value, 0, 400); break;
+                    case "HarborLaneOpacity": s.HarborLaneOpacity = ClampInt(value, 0, 300); break;
+                    case "HarborLaneGloss": s.HarborLaneGloss = ClampInt(value, -1, 100); break;
+                    case "HarborLaneColor": s.HarborLaneColor = ClampInt(value, 0, 16777215); s.HarborLaneColorSelected = true; break;
+                    case "HarborLaneColorOpacity": s.HarborLaneColorOpacity = ClampInt(value, 0, 100); break;
                     case "WearCracks": s.WearCracks = ClampInt(value, 0, 600); break;
                     case "WearCrackSize": s.WearCrackSize = ClampInt(value, 25, 400); break;
                     case "WearCrackWidth": s.WearCrackWidth = ClampInt(value, 25, 400); break;
@@ -242,6 +257,12 @@ namespace Advanced_Graphics
                 case "WearTireJunctionMode": s.WearTireJunctionMode = Setting.TireJunctionTracks.Both; break;
                 case "WearTireOpacity": s.WearTireOpacity = Setting.DefaultTireOpacity; break;
                 case "WearTireDepth": s.WearTireDepth = Setting.DefaultTireDepth; break;
+                case "WearTireHarborRoadDensity": s.WearTireHarborRoadDensity = Setting.DefaultHarborTireRoadDensity; break;
+                case "WearTireHarborJunctionChance": s.WearTireHarborJunctionChance = Setting.DefaultHarborTireJunctionChance; break;
+                case "WearTireHarborJunctionAmount": s.WearTireHarborJunctionAmount = Setting.DefaultHarborTireJunctionAmount; break;
+                case "WearTireHarborOpacity": s.WearTireHarborOpacity = Setting.DefaultHarborTireOpacity; break;
+                case "WearTireHarborWidth": s.WearTireHarborWidth = Setting.DefaultHarborTireWidth; break;
+                case "WearTireNewRoads": s.WearTireNewRoads = Setting.DefaultTireNewRoads; break;
                 case "WearEnabled": s.WearEnabled = false; break;
                 case "WearHidden": s.WearHidden = false; break;
                 case "WearOpacity": s.WearOpacity = 100; break;
@@ -261,6 +282,14 @@ namespace Advanced_Graphics
                     s.GravelWearColor = 16777215;
                     s.GravelWearColorSelected = false;
                     s.GravelWearColorOpacity = 100;
+                    break;
+                case "HarborLaneDepth": s.HarborLaneDepth = 100; break;
+                case "HarborLaneOpacity": s.HarborLaneOpacity = 100; break;
+                case "HarborLaneGloss": s.HarborLaneGloss = -1; break;
+                case "HarborLaneColor":
+                    s.HarborLaneColor = 16777215;
+                    s.HarborLaneColorSelected = false;
+                    s.HarborLaneColorOpacity = 100;
                     break;
                 case "WearCracks": s.WearCracks = 0; break;
                 case "WearCrackSize": s.WearCrackSize = 100; break;
@@ -346,6 +375,13 @@ namespace Advanced_Graphics
             Add(json, "WearTireJunctionMode", (int)s.WearTireJunctionMode);
             Add(json, "WearTireOpacity", s.WearTireOpacity);
             Add(json, "WearTireDepth", s.WearTireDepth);
+            Add(json, "WearTireHarbor", s.WearTireHarbor ? 1 : 0);
+            Add(json, "WearTireHarborRoadDensity", s.WearTireHarborRoadDensity);
+            Add(json, "WearTireHarborJunctionChance", s.WearTireHarborJunctionChance);
+            Add(json, "WearTireHarborJunctionAmount", s.WearTireHarborJunctionAmount);
+            Add(json, "WearTireHarborOpacity", s.WearTireHarborOpacity);
+            Add(json, "WearTireHarborWidth", s.WearTireHarborWidth);
+            Add(json, "WearTireNewRoads", s.WearTireNewRoads);
             Add(json, "WearTireCustomCount", Mod.RoadTireTracks?.CustomCount ?? 0);
             Add(json, "WearEnabled", s.WearEnabled ? 1 : 0);
             Add(json, "WearHidden", s.WearHidden ? 1 : 0);
@@ -363,6 +399,14 @@ namespace Advanced_Graphics
             Add(json, "GravelWearColor", s.GravelWearColor);
             Add(json, "GravelWearColorOpacity", s.GravelWearColorOpacity);
             Add(json, "GravelWearMatches", Mod.RoadWear?.GravelMatchCount ?? -1);
+            Add(json, "HarborLaneAvailable", SurfaceNames.SurfaceAssets ? 1 : 0);
+            Add(json, "HarborLaneEnabled", s.HarborLaneEnabled ? 1 : 0);
+            Add(json, "HarborLaneDepth", s.HarborLaneDepth);
+            Add(json, "HarborLaneOpacity", s.HarborLaneOpacity);
+            Add(json, "HarborLaneGloss", s.HarborLaneGloss);
+            Add(json, "HarborLaneColor", s.HarborLaneColor);
+            Add(json, "HarborLaneColorOpacity", s.HarborLaneColorOpacity);
+            Add(json, "HarborLaneMatches", Mod.HarborAtlas?.MatchCount ?? -1);
             Add(json, "WearCracks", s.WearCracks);
             Add(json, "WearCrackSize", s.WearCrackSize);
             Add(json, "WearCrackWidth", s.WearCrackWidth);

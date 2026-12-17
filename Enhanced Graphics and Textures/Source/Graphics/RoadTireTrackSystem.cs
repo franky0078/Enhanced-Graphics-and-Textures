@@ -35,11 +35,17 @@ namespace Advanced_Graphics
         private readonly List<Track> nearby = new List<Track>();
         private readonly List<(float Distance, int Index)> visible = new List<(float, int)>();
         private readonly MaterialPropertyBlock[] opacityBlocks = new MaterialPropertyBlock[OpacitySteps + 1];
+        private readonly MaterialPropertyBlock[] harborBlocks = new MaterialPropertyBlock[OpacitySteps + 1];
+        // Edge prefabs of harbor roads (HarborRoad02, HarborQuay01, ...).
+        private readonly Dictionary<Entity, bool> harborPrefabs = new Dictionary<Entity, bool>();
         private Vector3 scanCenter;
         private float scanAt, selectAt, logAt;
         private int scannedLanes, roadTracks, activeJunctions, curvedTracks;
         private bool hasScanned, placementDirty;
         private int roadDensity, junctionChance, junctionAmount;
+        private bool harborOwn;
+        private int harborDensity, harborChance, harborAmount, harborWidth = 100, newRoads = 100;
+        private float harborOpacity = -1f;
         private Setting.TireJunctionTracks junctionMode;
         private float opacity = -1f;
         private int trackDepth = -1;
@@ -55,6 +61,7 @@ namespace Advanced_Graphics
             internal int Strength;
             internal float Fade;
             internal CurveDecal Bend;
+            internal bool Harbor;
         }
 
         protected override void OnCreate()
@@ -67,15 +74,21 @@ namespace Advanced_Graphics
                 ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<MasterLane>());
             junctionNodes = GetEntityQuery(ComponentType.ReadOnly<Node>(), ComponentType.ReadOnly<ConnectedEdge>(),
                 ComponentType.ReadOnly<SubLane>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
-            for (int i = 1; i < opacityBlocks.Length; i++) opacityBlocks[i] = new MaterialPropertyBlock();
+            for (int i = 1; i < opacityBlocks.Length; i++)
+            {
+                opacityBlocks[i] = new MaterialPropertyBlock();
+                harborBlocks[i] = new MaterialPropertyBlock();
+            }
         }
 
         protected override void OnUpdate()
         {
             using var ownTime = TexturePerformance.MeasureSystem("Tire tracks");
             var setting = Mod.ActiveSetting;
-            if (setting == null || !setting.TexturesEnabled || !setting.WearTireTracks ||
-                setting.WearTireOpacity <= 0 || (setting.WearTireRoadDensity <= 0 && setting.WearTireJunctionChance <= 0))
+            bool harborVisible = setting != null && setting.WearTireHarbor && setting.WearTireHarborOpacity > 0 &&
+                (setting.WearTireHarborRoadDensity > 0 || setting.WearTireHarborJunctionChance > 0);
+            bool othersVisible = setting != null && setting.WearTireOpacity > 0 && (setting.WearTireRoadDensity > 0 || setting.WearTireJunctionChance > 0);
+            if (setting == null || !setting.TexturesEnabled || !setting.WearTireTracks || (!othersVisible && !harborVisible))
             {
                 if (box != null) Release();
                 return;
@@ -92,8 +105,17 @@ namespace Advanced_Graphics
             if (!PrepareMaterials(now)) return;
 
             if (roadDensity != setting.WearTireRoadDensity || junctionChance != setting.WearTireJunctionChance ||
-                junctionAmount != setting.WearTireJunctionAmount || junctionMode != setting.WearTireJunctionMode)
+                junctionAmount != setting.WearTireJunctionAmount || junctionMode != setting.WearTireJunctionMode ||
+                harborOwn != setting.WearTireHarbor || harborDensity != setting.WearTireHarborRoadDensity ||
+                harborChance != setting.WearTireHarborJunctionChance || harborAmount != setting.WearTireHarborJunctionAmount ||
+                harborWidth != setting.WearTireHarborWidth || newRoads != setting.WearTireNewRoads)
             {
+                harborWidth = setting.WearTireHarborWidth;
+                newRoads = setting.WearTireNewRoads;
+                harborOwn = setting.WearTireHarbor;
+                harborDensity = setting.WearTireHarborRoadDensity;
+                harborChance = setting.WearTireHarborJunctionChance;
+                harborAmount = setting.WearTireHarborJunctionAmount;
                 roadDensity = setting.WearTireRoadDensity;
                 junctionChance = setting.WearTireJunctionChance;
                 junctionAmount = setting.WearTireJunctionAmount;
@@ -110,6 +132,13 @@ namespace Advanced_Graphics
                 for (int i = 1; i < opacityBlocks.Length; i++)
                     opacityBlocks[i].SetColor("_BaseColor", new Color(1f, 1f, 1f, opacity * i / OpacitySteps));
                 foreach (var style in materials) style.Material.SetColor("_BaseColor", tint);
+            }
+            float nextHarbor = TrackAlpha(setting.WearTireHarborOpacity);
+            if (harborOpacity != nextHarbor)
+            {
+                harborOpacity = nextHarbor;
+                for (int i = 1; i < harborBlocks.Length; i++)
+                    harborBlocks[i].SetColor("_BaseColor", new Color(1f, 1f, 1f, harborOpacity * i / OpacitySteps));
             }
 
             Vector3 eye = camera.transform.position;
@@ -147,9 +176,9 @@ namespace Advanced_Graphics
             nearby.Clear();
             scannedLanes = roadTracks = activeJunctions = curvedTracks = 0;
             if (laneTypes.Count > 2048) laneTypes.Clear();
-            if (roadDensity > 0) CollectRoads(eye);
+            if (roadDensity > 0 || (harborOwn && harborDensity > 0)) CollectRoads(eye);
             roadTracks = nearby.Count;
-            if (junctionChance > 0) CollectJunctions(eye);
+            if (junctionChance > 0 || (harborOwn && harborChance > 0)) CollectJunctions(eye);
         }
 
         private void CollectRoads(float3 eye)
@@ -158,6 +187,7 @@ namespace Advanced_Graphics
             using (var curves = roadLanes.ToComponentDataArray<Curve>(Allocator.Temp))
             using (var owners = roadLanes.ToComponentDataArray<Owner>(Allocator.Temp))
             using (var references = roadLanes.ToComponentDataArray<PrefabRef>(Allocator.Temp))
+            using (var entities = roadLanes.ToEntityArray(Allocator.Temp))
             {
                 scannedLanes = curves.Length;
                 for (int i = 0; i < curves.Length; i++)
@@ -178,6 +208,10 @@ namespace Advanced_Graphics
                     var bezier = curve.m_Bezier;
                     var random = LaneRandom(bezier);
                     float laneLength = curve.m_Length;
+                    float widthScale = harborOwn && IsHarbor(owner) ? harborWidth / 100f : 1f;
+                    // New roads carry fainter tracks; full strength from 50 % lane wear.
+                    float wear = WearFactor(LaneWear(entities[i]) ?? 1f);
+                    if (wear * OpacitySteps < 0.5f) continue;
                     // Random gaps instead of a fixed 8 m grid; average spacing stays about 8 m.
                     float along = random.NextFloat(0f, 7f);
                     for (int n = 0; n < MaxLaneCandidates; n++)
@@ -186,8 +220,9 @@ namespace Advanced_Graphics
                         float center = along + length * 0.5f;
                         along += length + random.NextFloat(0.4f, 5.5f);
                         if (center >= laneLength - 0.5f) break;
-                        if (!TryPlace(bezier, laneLength, type.Width, center / laneLength, length, false, false, ref random, out var track))
+                        if (!TryPlace(bezier, laneLength, type.Width, widthScale, center / laneLength, length, false, false, ref random, out var track))
                             continue;
+                        track.Fade *= wear;
                         float endDistance = math.min(center, laneLength - center);
                         float cluster = math.smoothstep(-0.65f, 0.65f, noise.snoise(new float2(track.Position.x, track.Position.z) / ClusterScale));
                         float weight = (0.15f + 0.85f * cluster) * (1f + 1.2f * math.saturate(1f - endDistance / 20f));
@@ -199,14 +234,18 @@ namespace Advanced_Graphics
             }
 
             float density = math.pow(math.saturate(roadDensity / (float)Setting.MaxTireRoadDensity), DensityCurve);
-            foreach (var group in roadGroups.Values)
+            float harborShare = math.pow(math.saturate(harborDensity / (float)Setting.MaxTireRoadDensity), DensityCurve);
+            foreach (var pair in roadGroups)
             {
+                var group = pair.Value;
+                bool harbor = harborOwn && IsHarbor(pair.Key);
                 group.Sort((a, b) => a.Priority.CompareTo(b.Priority));
-                float amount = group.Count * density;
+                float amount = group.Count * (harbor ? harborShare : density);
                 for (int i = 0; i < group.Count && i < amount; i++)
                 {
                     var track = group[i];
                     track.Strength = math.max(1, Mathf.RoundToInt(Mathf.Clamp01(amount - i) * track.Fade * OpacitySteps));
+                    track.Harbor = harbor;
                     if (track.Strength > 0 && HorizontalDistanceSquared(track.Position, scanCenter) <= math.square(Radius + Margin))
                         nearby.Add(track);
                 }
@@ -222,23 +261,44 @@ namespace Advanced_Graphics
                 {
                     if (HorizontalDistanceSquared(data[i].m_Position, eye) > math.square(Radius + Margin + 24f)) continue;
                     var random = new Unity.Mathematics.Random(PositionHash(data[i].m_Position) | 1u);
-                    if (random.NextFloat() >= Mathf.Clamp01(junctionChance / 100f) || !IsRoadJunction(nodes[i])) continue;
-                    PlaceJunction(nodes[i]);
+                    if (!IsRoadJunction(nodes[i], out bool harbor)) continue;
+                    harbor &= harborOwn;
+                    if (random.NextFloat() >= Mathf.Clamp01((harbor ? harborChance : junctionChance) / 100f)) continue;
+                    PlaceJunction(nodes[i], harbor);
                 }
             }
         }
 
-        private bool IsRoadJunction(Entity node)
+        // Three road arms make a junction; one harbor arm makes it a harbor junction.
+        private bool IsRoadJunction(Entity node, out bool harbor)
         {
             int arms = 0;
+            harbor = false;
             foreach (var edge in EntityManager.GetBuffer<ConnectedEdge>(node, true))
-                if (EntityManager.HasComponent<Road>(edge.m_Edge) && !EntityManager.HasComponent<Deleted>(edge.m_Edge) &&
-                    !EntityManager.HasComponent<Temp>(edge.m_Edge) && ++arms == 3) return true;
-            return false;
+            {
+                if (!EntityManager.HasComponent<Road>(edge.m_Edge) || EntityManager.HasComponent<Deleted>(edge.m_Edge) ||
+                    EntityManager.HasComponent<Temp>(edge.m_Edge)) continue;
+                arms++;
+                harbor |= harborOwn && IsHarbor(edge.m_Edge);
+            }
+            return arms >= 3;
         }
 
-        private void PlaceJunction(Entity node)
+        private bool IsHarbor(Entity edge)
         {
+            if (!EntityManager.HasComponent<PrefabRef>(edge)) return false;
+            var prefab = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab;
+            if (harborPrefabs.TryGetValue(prefab, out bool harbor)) return harbor;
+            harbor = prefabs.TryGetPrefab<PrefabBase>(prefab, out var data) && data != null &&
+                data.name.StartsWith("Harbor", StringComparison.Ordinal);
+            harborPrefabs.Add(prefab, harbor);
+            return harbor;
+        }
+
+        private void PlaceJunction(Entity node, bool harbor)
+        {
+            float? nodeWear = null;
+            float widthScale = harbor ? harborWidth / 100f : 1f;
             junctionCandidates.Clear();
             junctionLanes.Clear();
             foreach (var subLane in EntityManager.GetBuffer<SubLane>(node, true))
@@ -265,13 +325,22 @@ namespace Advanced_Graphics
                 float nominalLength = random.NextFloat(5f, 8.5f);
                 // Stretch the image along the arc on turns so a mark covers more of the bend.
                 if (curved) nominalLength = math.min(18f, math.max(nominalLength * 1.25f, length * 0.68f));
-                if (TryPlace(curve.m_Bezier, length, type.Width, t, nominalLength, true, curved, ref random, out var track))
+                // Junction lanes without wear data take the wear of the connected roads.
+                float? laneWear = LaneWear(lane);
+                if (laneWear == null && nodeWear == null) nodeWear = NodeWear(node);
+                float wear = WearFactor(laneWear ?? nodeWear.Value);
+                if (wear * OpacitySteps < 0.5f) continue;
+                if (TryPlace(curve.m_Bezier, length, type.Width, widthScale, t, nominalLength, true, curved, ref random, out var track))
+                {
+                    track.Harbor = harbor;
+                    track.Strength = math.max(1, Mathf.RoundToInt(wear * OpacitySteps));
                     junctionCandidates.Add(track);
+                }
             }
 
             junctionCandidates.Sort((a, b) => a.Priority.CompareTo(b.Priority));
             int start = nearby.Count;
-            int limit = math.clamp(junctionAmount, 1, 8);
+            int limit = math.clamp(harbor ? harborAmount : junctionAmount, 1, 8);
             if (junctionMode == Setting.TireJunctionTracks.Both && limit > 1 && junctionCandidates.Count > 1)
             {
                 bool firstIsCurved = junctionCandidates[0].Bend != null;
@@ -318,7 +387,39 @@ namespace Advanced_Graphics
         private static Unity.Mathematics.Random LaneRandom(Bezier4x3 curve) =>
             new Unity.Mathematics.Random(math.hash(new uint2(PositionHash(curve.a), PositionHash(curve.d))) | 1u);
 
-        private static bool TryPlace(Bezier4x3 curve, float laneLength, float width, float t, float length, bool junction,
+        private float WearFactor(float wear)
+        {
+            float fresh = math.saturate(newRoads / 100f);
+            return fresh + (1f - fresh) * math.saturate(wear / 0.5f);
+        }
+
+        // Lane wear 0..1; null without wear data.
+        private float? LaneWear(Entity lane)
+        {
+            if (!EntityManager.HasComponent<LaneCondition>(lane)) return null;
+            return math.saturate(EntityManager.GetComponentData<LaneCondition>(lane).m_Wear / 10f);
+        }
+
+        // Average wear of the car lanes on the roads at a node; 1 without data.
+        private float NodeWear(Entity node)
+        {
+            float sum = 0f;
+            int count = 0;
+            foreach (var edge in EntityManager.GetBuffer<ConnectedEdge>(node, true))
+            {
+                if (!EntityManager.HasBuffer<SubLane>(edge.m_Edge)) continue;
+                foreach (var subLane in EntityManager.GetBuffer<SubLane>(edge.m_Edge, true))
+                {
+                    var wear = LaneWear(subLane.m_SubLane);
+                    if (wear == null || !EntityManager.HasComponent<CarLane>(subLane.m_SubLane)) continue;
+                    sum += wear.Value;
+                    count++;
+                }
+            }
+            return count == 0 ? 1f : sum / count;
+        }
+
+        private static bool TryPlace(Bezier4x3 curve, float laneLength, float width, float widthScale, float t, float length, bool junction,
             bool curved, ref Unity.Mathematics.Random random, out Track track)
         {
             track = default;
@@ -329,7 +430,8 @@ namespace Advanced_Graphics
             var forward = math.normalizesafe(MathUtils.Tangent(curve, t));
             if (math.lengthsq(forward.xz) < 0.1f) return false;
 
-            float trackWidth = math.min(2.4f, width * 0.7f);
+            // Wide harbor tracks may pass the lane edge; normal roads stay inside.
+            float trackWidth = math.min(math.min(2.4f, width * 0.7f) * widthScale, width * math.max(1f, widthScale * 0.6f));
             float fade = 1f;
             if (!junction)
             {
@@ -427,7 +529,7 @@ namespace Advanced_Graphics
                     shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                     receiveShadows = false,
                     worldBounds = track.Bounds,
-                    matProps = opacityBlocks[track.Strength]
+                    matProps = (track.Harbor ? harborBlocks : opacityBlocks)[track.Strength]
                 };
                 Graphics.RenderMesh(render, box, 0, track.Matrix);
                 projections++;
@@ -455,6 +557,7 @@ namespace Advanced_Graphics
             nearby.Clear();
             visible.Clear();
             laneTypes.Clear();
+            harborPrefabs.Clear();
             roadGroups.Clear();
             junctionCandidates.Clear();
             junctionLanes.Clear();

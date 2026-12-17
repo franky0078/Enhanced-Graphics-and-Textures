@@ -133,7 +133,7 @@ namespace Advanced_Graphics
         // Texture folders, relative to a texture root; each one belongs to one surface.
         internal static readonly string[] SurfaceFolders = {
             "Road", Path.Combine("Road", "Cracks"), Path.Combine("Road", "TireTracks"), "Sidewalk", Path.Combine("Sidewalk", "Curb"),
-            "AlleySidewalk", "Footpath", "Grass", "Rail", Path.Combine("Rail", "Crossing"), "Gravel", "GravelSidewalk" };
+            "AlleySidewalk", "Footpath", "Harbor", "HarborSidewalk", Path.Combine("HarborSidewalk", "Curb"), "Grass", "Rail", Path.Combine("Rail", "Crossing"), "Gravel", "GravelSidewalk" };
 
         internal static HashSet<string> ChangedFolders(string oldRoot, string newRoot)
         {

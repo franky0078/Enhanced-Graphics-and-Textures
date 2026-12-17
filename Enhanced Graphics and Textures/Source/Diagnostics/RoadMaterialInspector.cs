@@ -69,6 +69,10 @@ namespace Advanced_Graphics
             m_Requested = false;
             try { Survey(); }
             catch (Exception ex) { Mod.log.Error(ex, "Road material inspection failed."); }
+            try { ExportNetSurfaces(); }
+            catch (Exception ex) { Mod.log.Error(ex, "Net surface survey failed."); }
+            try { ExportHarborNodes(); }
+            catch (Exception ex) { Mod.log.Error(ex, "Harbor junction survey failed."); }
         }
 
         private static void ExportSidewalkAtlas()

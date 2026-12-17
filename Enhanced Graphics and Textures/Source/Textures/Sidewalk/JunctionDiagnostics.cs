@@ -192,7 +192,9 @@ namespace Advanced_Graphics
             {
                 string name = m_Prefabs.TryGetPrefab<PrefabBase>(piece.m_Piece, out var prefab) && prefab != null ? prefab.name : "?";
                 string key = name + "|" + piece.m_SectionFlags + "|" + data.m_Flags.m_General;
-                if (m_DumpedRamps.Count >= 8 || !m_DumpedRamps.Add(key)) return;
+                // Harbor pieces are always dumped (few keys), others only the first 8.
+                bool harbor = name.IndexOf("Harbor", StringComparison.Ordinal) >= 0;
+                if ((!harbor && m_DumpedRamps.Count >= 8) || !m_DumpedRamps.Add(key)) return;
                 var positions = EntityManager.GetBuffer<MeshVertex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
                 var uvs = EntityManager.GetBuffer<MeshUV0>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();
                 var indices = EntityManager.GetBuffer<MeshIndex>(piece.m_Piece, true).ToNativeArray(Allocator.Temp).ToArray();

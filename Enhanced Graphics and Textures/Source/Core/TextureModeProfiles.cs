@@ -123,10 +123,16 @@ namespace Advanced_Graphics
         }
 
         private const int CurbSurface = 8;
+        private const int HarborSurface = 9;
+        private const int HarborSidewalkSurface = 10;
+        // Filter profiles have no curb slot, so the harbor filters use indices 8 and 9.
+        private const int HarborFilter = 8;
+        private const int HarborSidewalkFilter = 9;
+        private static int FilterIndex(int surface) => surface == HarborSurface ? HarborFilter : surface == HarborSidewalkSurface ? HarborSidewalkFilter : surface;
         [SettingsUIHidden] public string CurbModeProfiles { get; set; } = "";
 
         private bool m_TextureModeProfilesReady;
-        private readonly double[][][] m_TextureModeProfiles = new double[CurbSurface + 1][][];
+        private readonly double[][][] m_TextureModeProfiles = new double[HarborSidewalkSurface + 1][][];
 
         // Called after LoadSettings and existing setting migrations.
         internal void InitializeTextureModeProfiles()
@@ -155,7 +161,7 @@ namespace Advanced_Graphics
             try
             {
                 if (ready) WriteTextureSliders(surface, m_TextureModeProfiles[surface][nextMode]);
-                if (surface != CurbSurface) RestoreFilterModeProfile(surface, nextMode);
+                if (surface != CurbSurface) RestoreFilterModeProfile(FilterIndex(surface), nextMode);
                 if (surface == 1 && ready) InitializeSidewalkConcretePreset();
                 if (surface == 0 && ready)
                     WriteRoadCrackSliders(m_RoadCrackProfiles[nextMode * 2 + (m_UseCustomRoadCracks ? 1 : 0)]);
@@ -251,7 +257,7 @@ namespace Advanced_Graphics
             }
             switch (index)
             {
-                case 0: return value >= (surface == 7 || surface == 1 ? 10 : 50) && value <= MaxTextureUvSize;
+                case 0: return value >= (surface == 7 || surface == 1 || surface == HarborSurface || surface == HarborSidewalkSurface ? 10 : 50) && value <= MaxTextureUvSize;
                 case 1: return value >= 0 && value <= MaxTextureDepthStrength;
                 case 2: case 3: return value >= 0 && value <= MaxTextureUvOffset;
                 case 9: return value >= 0 && value <= 100;
@@ -271,6 +277,8 @@ namespace Advanced_Graphics
             ? new double[] { 100, 100, 0, 0, 0, 0xffffff, 100, 0, 0, 100 }
             : surface == 5 && mode == 1
             ? new double[] { 150, 200, 0, 10, 53 }
+            : surface == HarborSidewalkSurface && mode == 1
+            ? new double[] { 100, 200, 0, 0, 0 }
             : surface == 3 || surface == 6
             ? new double[] { DefaultScaledUvSize, 0, 0, 0, 0 }
             : surface == 1 && mode == 1
@@ -298,7 +306,7 @@ namespace Advanced_Graphics
 
         private void ClearTextureModeProfiles(int surface)
         {
-            if (surface != CurbSurface) ClearFilterModeProfiles(surface);
+            if (surface != CurbSurface) ClearFilterModeProfiles(FilterIndex(surface));
             if (surface == 1) SidewalkConcretePresetApplied = false;
             if (surface == 0)
             {
@@ -326,6 +334,8 @@ namespace Advanced_Graphics
                 case 5: return RailGravelDetail;
                 case 6: return GrassDetail;
                 case 7: return FootpathDetail;
+                case HarborSurface: return HarborDetail;
+                case HarborSidewalkSurface: return HarborSidewalkDetail;
                 case CurbSurface: return CurbMode;
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
@@ -343,6 +353,8 @@ namespace Advanced_Graphics
                 case 5: return RailGravelModeProfiles;
                 case 6: return GrassModeProfiles;
                 case 7: return FootpathModeProfiles;
+                case HarborSurface: return HarborModeProfiles;
+                case HarborSidewalkSurface: return HarborSidewalkModeProfiles;
                 case CurbSurface: return CurbModeProfiles;
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
@@ -360,6 +372,8 @@ namespace Advanced_Graphics
                 case 5: RailGravelModeProfiles = value; break;
                 case 6: GrassModeProfiles = value; break;
                 case 7: FootpathModeProfiles = value; break;
+                case HarborSurface: HarborModeProfiles = value; break;
+                case HarborSidewalkSurface: HarborSidewalkModeProfiles = value; break;
                 case CurbSurface: CurbModeProfiles = value; break;
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
@@ -377,6 +391,8 @@ namespace Advanced_Graphics
                 case 5: return new double[] { RailGravelUvSizePercent, RailGravelDepthStrengthPercent, RailGravelUvOffsetX, RailGravelUvOffsetY, RailGravelUvRotation };
                 case 6: return new double[] { GrassUvSizePercent, GrassDepthStrengthPercent, GrassUvOffsetX, GrassUvOffsetY, GrassUvRotation };
                 case 7: return new double[] { FootpathUvSizePercent, FootpathDepthStrengthPercent, FootpathUvOffsetX, FootpathUvOffsetY, FootpathUvRotation };
+                case HarborSurface: return new double[] { HarborUvSizePercent, HarborDepthStrengthPercent, HarborUvOffsetX, HarborUvOffsetY, HarborUvRotation };
+                case HarborSidewalkSurface: return new double[] { HarborSidewalkUvSizePercent, HarborSidewalkDepthStrengthPercent, HarborSidewalkUvOffsetX, HarborSidewalkUvOffsetY, HarborSidewalkUvRotation };
                 case CurbSurface: return new double[] { CurbSize, CurbDepth, CurbOffsetX, CurbOffsetY, CurbRotation, CurbColor, CurbOpacity, UseCurbNormalMap ? 1 : 0, CurbJointSpacing, CurbJointOpacity };
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
@@ -485,6 +501,20 @@ namespace Advanced_Graphics
                     FootpathUvOffsetX = (int)values[2];
                     FootpathUvOffsetY = (int)values[3];
                     FootpathUvRotation = (int)values[4];
+                    break;
+                case HarborSurface:
+                    HarborUvSizePercent = (int)values[0];
+                    HarborDepthStrengthPercent = (int)values[1];
+                    HarborUvOffsetX = (int)values[2];
+                    HarborUvOffsetY = (int)values[3];
+                    HarborUvRotation = (int)values[4];
+                    break;
+                case HarborSidewalkSurface:
+                    HarborSidewalkUvSizePercent = (int)values[0];
+                    HarborSidewalkDepthStrengthPercent = (int)values[1];
+                    HarborSidewalkUvOffsetX = (int)values[2];
+                    HarborSidewalkUvOffsetY = (int)values[3];
+                    HarborSidewalkUvRotation = (int)values[4];
                     break;
                 default: throw new ArgumentOutOfRangeException(nameof(surface));
             }
