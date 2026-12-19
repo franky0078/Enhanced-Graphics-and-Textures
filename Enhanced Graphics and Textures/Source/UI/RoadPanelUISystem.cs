@@ -24,9 +24,11 @@ namespace Advanced_Graphics
         private string m_HarborSidewalkState = "{}";
         private string m_NormalMapFlags = "", m_ColorWindowState = "{}", m_TextureGeneralWindowState = "{}";
         private bool m_SavePending, m_StateDirty = true;
-        private float m_SaveAt, m_StateAt;
-        // All editor states are rebuilt at most every 0.1 s (immediately after an edit) instead of every frame.
-        private const float StateInterval = 0.1f;
+        private float m_SaveAt, m_StateAt, m_Interval = StateInterval;
+        // States are rebuilt right after an edit, else every 0.1 s, slowing to 1 s while nothing changes.
+        private const float StateInterval = 0.1f, MaxStateInterval = 1f;
+        private bool m_Changed;
+        private readonly StringBuilder m_Flags = new StringBuilder(32);
         private static readonly string[] NormalMapKeys = { "road", "sidewalk", "alley", "gravel", "shoulder", "rail", "grass", "footpath", "curb", "harbor", "harborSidewalk" };
 
         public override GameMode gameMode => GameMode.GameOrEditor;
@@ -181,9 +183,11 @@ namespace Advanced_Graphics
             float now = UnityEngine.Time.unscaledTime;
             if (m_StateDirty || now >= m_StateAt)
             {
+                bool edited = m_StateDirty;
                 m_StateDirty = false;
-                m_StateAt = now + StateInterval;
                 RefreshStates(s);
+                m_Interval = edited || m_Changed ? StateInterval : Math.Min(MaxStateInterval, m_Interval * 2f);
+                m_StateAt = now + m_Interval;
             }
             base.OnUpdate();
             if (m_SavePending && UnityEngine.Time.unscaledTime >= m_SaveAt)
@@ -196,25 +200,42 @@ namespace Advanced_Graphics
 
         private void RefreshStates(Setting s)
         {
-            m_State = BuildState(s);
-            m_SidewalkState = BuildSidewalkState(s);
-            m_AlleySidewalkState = BuildAlleySidewalkState(s);
-            m_RailState = BuildRailState(s);
-            m_GrassState = BuildGrassState(s);
-            m_FootpathState = BuildFootpathState(s);
-            m_HarborState = BuildHarborState(s);
-            m_HarborSidewalkState = BuildHarborSidewalkState(s);
-            m_GravelState = BuildGravelState(s, false);
-            m_ShoulderState = BuildGravelState(s, true);
-            var flags = new StringBuilder(NormalMapKeys.Length * 2);
+            m_Changed = false;
+            Set(ref m_State, BuildState(s));
+            Set(ref m_SidewalkState, BuildSidewalkState(s));
+            Set(ref m_AlleySidewalkState, BuildAlleySidewalkState(s));
+            Set(ref m_RailState, BuildRailState(s));
+            Set(ref m_GrassState, BuildGrassState(s));
+            Set(ref m_FootpathState, BuildFootpathState(s));
+            Set(ref m_HarborState, BuildHarborState(s));
+            Set(ref m_HarborSidewalkState, BuildHarborSidewalkState(s));
+            Set(ref m_GravelState, BuildGravelState(s, false));
+            Set(ref m_ShoulderState, BuildGravelState(s, true));
+            m_Flags.Clear();
             for (int i = 0; i < NormalMapKeys.Length; i++)
             {
-                if (i > 0) flags.Append(',');
-                flags.Append(s?.GetCustomNormalEnabled(NormalMapKeys[i]) == true ? '1' : '0');
+                if (i > 0) m_Flags.Append(',');
+                m_Flags.Append(s?.GetCustomNormalEnabled(NormalMapKeys[i]) == true ? '1' : '0');
             }
-            m_NormalMapFlags = flags.ToString();
-            m_ColorWindowState = WindowPosition(s?.ColorWindowX ?? -1f, s?.ColorWindowY ?? -1f);
-            m_TextureGeneralWindowState = WindowPosition(s?.TextureGeneralWindowX ?? -1f, s?.TextureGeneralWindowY ?? -1f);
+            if (!Same(m_Flags, m_NormalMapFlags)) Set(ref m_NormalMapFlags, m_Flags.ToString());
+            Set(ref m_ColorWindowState, WindowPosition(s?.ColorWindowX ?? -1f, s?.ColorWindowY ?? -1f));
+            Set(ref m_TextureGeneralWindowState, WindowPosition(s?.TextureGeneralWindowX ?? -1f, s?.TextureGeneralWindowY ?? -1f));
+        }
+
+        // Keeps the old instance when equal, so the bindings see no change.
+        private void Set(ref string field, string value)
+        {
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
+            m_Changed = true;
+        }
+
+        private static bool Same(StringBuilder text, string value)
+        {
+            if (value == null || text.Length != value.Length) return false;
+            for (int i = 0; i < value.Length; i++)
+                if (text[i] != value[i]) return false;
+            return true;
         }
 
         private static string WindowPosition(float x, float y) =>

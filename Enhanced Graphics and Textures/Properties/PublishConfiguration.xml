@@ -188,21 +188,14 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.3.0" />
+	<ModVersion Value="2.3.1" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
-Harbor roads:
-	
-- new button order: streets, sidewalks, railway, harbor.
-- added harbor sidewalk texture tab: generated concrete or custom.
-- added Harbor road texture tab: original, generated concrete or custom.
-- added "Show yellow curb line" option for harbor roads. off by default, so the yellow curb line becomes grey concrete.
-- added separate curb texture for harbor roads.
-- added separate tire track settings for harbor roads.
-- performance improvements.</ChangeLog>
+
+- garbage collection improvements.</ChangeLog>
 
 	<!--Optional discussion link.-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/enhanced-graphics-and-textures.1943428/" />

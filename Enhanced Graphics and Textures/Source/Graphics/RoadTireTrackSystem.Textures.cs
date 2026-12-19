@@ -193,12 +193,31 @@ namespace Advanced_Graphics
             return pixels;
         }
 
+        // Work buffers grow only; curved tracks build up to two textures per frame.
+        private float[] heightBuffer = Array.Empty<float>(), softBuffer = Array.Empty<float>(), gxBuffer = Array.Empty<float>(), gyBuffer = Array.Empty<float>();
+        private Color32[] normalBuffer = Array.Empty<Color32>(), pixelBuffer = Array.Empty<Color32>();
+
+        private static T[] Grow<T>(ref T[] buffer, int count)
+        {
+            if (buffer.Length < count) buffer = new T[count];
+            return buffer;
+        }
+
+        // Writes into the texture's own memory, so a pooled buffer longer than the texture works.
+        private static void Upload(Texture2D texture, Color32[] pixels, int count)
+        {
+            var data = texture.GetPixelData<Color32>(0);
+            Unity.Collections.NativeArray<Color32>.Copy(pixels, data, count);
+            texture.Apply(true, true);
+        }
+
         private Texture2D TrackNormal(Color32[] pixels, int width, int height, string name)
         {
             if (trackDepth <= 0 || flatNormal == null) return flatNormal;
-            var height0 = new float[pixels.Length];
-            for (int i = 0; i < pixels.Length; i++) height0[i] = pixels[i].a / 255f;
-            var soft = new float[pixels.Length];
+            int count = width * height;
+            var height0 = Grow(ref heightBuffer, count);
+            for (int i = 0; i < count; i++) height0[i] = pixels[i].a / 255f;
+            var soft = Grow(ref softBuffer, count);
             for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
             {
@@ -208,8 +227,8 @@ namespace Advanced_Graphics
                     sum += height0[Mathf.Clamp(y + dy, 0, height - 1) * width + Mathf.Clamp(x + dx, 0, width - 1)];
                 soft[y * width + x] = sum / 9f;
             }
-            var gx = new float[pixels.Length];
-            var gy = new float[pixels.Length];
+            var gx = Grow(ref gxBuffer, count);
+            var gy = Grow(ref gyBuffer, count);
             float peak = 1e-6f;
             for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
@@ -220,8 +239,8 @@ namespace Advanced_Graphics
                 peak = Mathf.Max(peak, Mathf.Sqrt(gx[i] * gx[i] + gy[i] * gy[i]));
             }
             float maxTilt = Mathf.Deg2Rad * 85f * Mathf.Sqrt(Mathf.Clamp01(trackDepth / 400f));
-            var normals = new Color32[pixels.Length];
-            for (int i = 0; i < normals.Length; i++)
+            var normals = Grow(ref normalBuffer, count);
+            for (int i = 0; i < count; i++)
             {
                 float length = Mathf.Sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
                 float nx = 0f, ny = 0f;
@@ -236,8 +255,7 @@ namespace Advanced_Graphics
                 normals[i] = new Color32(255, py, py, px);
             }
             var texture = NewTexture(width, height, name + " normal", true);
-            texture.SetPixels32(normals);
-            texture.Apply(true, true);
+            Upload(texture, normals, count);
             return texture;
         }
 

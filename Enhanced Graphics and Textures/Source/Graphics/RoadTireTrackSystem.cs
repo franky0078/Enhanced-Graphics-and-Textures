@@ -30,6 +30,12 @@ namespace Advanced_Graphics
         private ToolSystem tools;
         private readonly Dictionary<Entity, (bool Damage, float Width)> laneTypes = new Dictionary<Entity, (bool, float)>();
         private readonly Dictionary<Entity, List<Track>> roadGroups = new Dictionary<Entity, List<Track>>();
+        // List instead of Stack: Stack exists in both mscorlib and System of the game (CS0433).
+        private readonly List<List<Track>> groupPool = new List<List<Track>>();
+        // Cached comparers; List.Sort(Comparison) wraps the delegate anew on every call.
+        private static readonly Comparer<Track> ByPriority = Comparer<Track>.Create((a, b) => a.Priority.CompareTo(b.Priority));
+        private static readonly Comparer<(float Distance, int Index)> ByDistance =
+            Comparer<(float Distance, int Index)>.Create((a, b) => a.Distance.CompareTo(b.Distance));
         private readonly List<Track> junctionCandidates = new List<Track>();
         private readonly HashSet<Entity> junctionLanes = new HashSet<Entity>();
         private readonly List<Track> nearby = new List<Track>();
@@ -175,15 +181,37 @@ namespace Advanced_Graphics
             scanCenter = eye;
             nearby.Clear();
             scannedLanes = roadTracks = activeJunctions = curvedTracks = 0;
+            curveScan++;
             if (laneTypes.Count > 2048) laneTypes.Clear();
             if (roadDensity > 0 || (harborOwn && harborDensity > 0)) CollectRoads(eye);
             roadTracks = nearby.Count;
             if (junctionChance > 0 || (harborOwn && harborChance > 0)) CollectJunctions(eye);
+            PruneCurveDecals();
+        }
+
+        // Track lists per road are reused across scans.
+        private void ReturnGroups()
+        {
+            foreach (var group in roadGroups.Values)
+            {
+                group.Clear();
+                groupPool.Add(group);
+            }
+            roadGroups.Clear();
+        }
+
+        private List<Track> TakeGroup()
+        {
+            int last = groupPool.Count - 1;
+            if (last < 0) return new List<Track>();
+            var group = groupPool[last];
+            groupPool.RemoveAt(last);
+            return group;
         }
 
         private void CollectRoads(float3 eye)
         {
-            roadGroups.Clear();
+            ReturnGroups();
             using (var curves = roadLanes.ToComponentDataArray<Curve>(Allocator.Temp))
             using (var owners = roadLanes.ToComponentDataArray<Owner>(Allocator.Temp))
             using (var references = roadLanes.ToComponentDataArray<PrefabRef>(Allocator.Temp))
@@ -202,7 +230,7 @@ namespace Advanced_Graphics
                     if (!type.Damage) continue;
                     if (!roadGroups.TryGetValue(owner, out var group))
                     {
-                        group = new List<Track>();
+                        group = TakeGroup();
                         roadGroups.Add(owner, group);
                     }
                     var bezier = curve.m_Bezier;
@@ -239,7 +267,7 @@ namespace Advanced_Graphics
             {
                 var group = pair.Value;
                 bool harbor = harborOwn && IsHarbor(pair.Key);
-                group.Sort((a, b) => a.Priority.CompareTo(b.Priority));
+                group.Sort(ByPriority);
                 float amount = group.Count * (harbor ? harborShare : density);
                 for (int i = 0; i < group.Count && i < amount; i++)
                 {
@@ -338,7 +366,7 @@ namespace Advanced_Graphics
                 }
             }
 
-            junctionCandidates.Sort((a, b) => a.Priority.CompareTo(b.Priority));
+            junctionCandidates.Sort(ByPriority);
             int start = nearby.Count;
             int limit = math.clamp(harbor ? harborAmount : junctionAmount, 1, 8);
             if (junctionMode == Setting.TireJunctionTracks.Both && limit > 1 && junctionCandidates.Count > 1)
@@ -419,7 +447,7 @@ namespace Advanced_Graphics
             return count == 0 ? 1f : sum / count;
         }
 
-        private static bool TryPlace(Bezier4x3 curve, float laneLength, float width, float widthScale, float t, float length, bool junction,
+        private bool TryPlace(Bezier4x3 curve, float laneLength, float width, float widthScale, float t, float length, bool junction,
             bool curved, ref Unity.Mathematics.Random random, out Track track)
         {
             track = default;
@@ -463,7 +491,7 @@ namespace Advanced_Graphics
             if (curved)
             {
                 float span = math.min(0.82f, length / laneLength);
-                track.Bend = CreateCurveDecal(curve, t - span * 0.5f, t + span * 0.5f, lateral, trackWidth, variant);
+                track.Bend = GetCurveDecal(curve, t - span * 0.5f, t + span * 0.5f, lateral, trackWidth, variant);
                 if (track.Bend == null) return false;
                 track.Bounds = track.Bend.Bounds;
                 track.Matrix = track.Bend.Matrix;
@@ -509,7 +537,7 @@ namespace Advanced_Graphics
                 if (HorizontalDistanceSquared(position, eye) <= Radius * Radius)
                     visible.Add(((position - eye).sqrMagnitude, i));
             }
-            visible.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            visible.Sort(ByDistance);
         }
 
         private int Draw()
@@ -559,6 +587,7 @@ namespace Advanced_Graphics
             laneTypes.Clear();
             harborPrefabs.Clear();
             roadGroups.Clear();
+            groupPool.Clear();
             junctionCandidates.Clear();
             junctionLanes.Clear();
             hasScanned = placementDirty = false;

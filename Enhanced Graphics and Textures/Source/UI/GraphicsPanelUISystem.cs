@@ -11,10 +11,15 @@ namespace Advanced_Graphics
     public partial class GraphicsPanelUISystem : UISystemBase
     {
         private const string Group = "Advanced_Graphics";
-        private const float StateInterval = 0.1f;
+        private const float StateInterval = 0.1f, MaxStateInterval = 1f;
         private string m_State = "{}";
         private bool m_SavePending;
-        private float m_SaveAt, m_StateAt;
+        private float m_SaveAt, m_StateAt, m_Interval = StateInterval;
+        // One builder for every state; the JSON is only turned into a string when it changed.
+        private static readonly StringBuilder s_Json = new StringBuilder(8192);
+        private static float[] s_FloatValues = new float[64];
+        private static string[] s_FloatTexts = new string[64];
+        private static int s_FloatIndex;
 
         public override GameMode gameMode => GameMode.GameOrEditor;
 
@@ -34,11 +39,14 @@ namespace Advanced_Graphics
             float now = UnityEngine.Time.unscaledTime;
             if (now >= m_StateAt)
             {
-                m_StateAt = now + StateInterval;
                 var settings = Mod.ActiveSetting;
                 // Refresh game values before publishing the panel state, independently of camera updates.
                 if (settings?.SyncGraphicsFromGame() == true) QueueSave();
-                m_State = BuildState(settings);
+                var state = BuildState(settings, m_State);
+                // An unchanged state slows polling down to 1 s; any change returns to 0.1 s.
+                m_Interval = ReferenceEquals(state, m_State) ? Math.Min(MaxStateInterval, m_Interval * 2f) : StateInterval;
+                m_State = state;
+                m_StateAt = now + m_Interval;
             }
             base.OnUpdate();
             if (m_SavePending && UnityEngine.Time.unscaledTime >= m_SaveAt) SavePending();
@@ -72,7 +80,14 @@ namespace Advanced_Graphics
                 x < 0 || y < 0 || x > 100000 || y > 100000) return;
             s.GraphicsWindowX = x;
             s.GraphicsWindowY = y;
+            PollSoon();
             QueueSave();
+        }
+
+        private void PollSoon()
+        {
+            m_Interval = StateInterval;
+            m_StateAt = UnityEngine.Time.unscaledTime + StateInterval;
         }
 
         private void ChangeSetting(string request)
@@ -222,7 +237,8 @@ namespace Advanced_Graphics
             // Tire track settings are consumed directly by their rendering system.
             if (!(key == "reset" ? input : key).StartsWith("WearTire", StringComparison.Ordinal))
                 s.QueueGraphicsApply();
-            m_State = BuildState(s);
+            m_State = BuildState(s, m_State);
+            PollSoon();
             QueueSave();
         }
 
@@ -362,10 +378,12 @@ namespace Advanced_Graphics
         private static float ClampFloat(float value, float min, float max) =>
             (float)Math.Round(Math.Max(min, Math.Min(max, value)), 2);
 
-        private static string BuildState(Setting s)
+        // Returns current unchanged when the new JSON is identical, so nothing is allocated.
+        private static string BuildState(Setting s, string current)
         {
             if (s == null) return "{}";
-            var json = new StringBuilder("{\"show\":").Append(s.ShowGraphicsAppButton && s.GraphicsEnabled ? "true" : "false");
+            var json = s_Json.Clear().Append("{\"show\":").Append(s.ShowGraphicsAppButton && s.GraphicsEnabled ? "true" : "false");
+            s_FloatIndex = 0;
             Add(json, "x", s.GraphicsWindowX);
             Add(json, "y", s.GraphicsWindowY);
             Add(json, "WearTireTracks", s.WearTireTracks ? 1 : 0);
@@ -478,16 +496,58 @@ namespace Advanced_Graphics
             Add(json, "GameFirstCascade", effects?.GameFirstCascade ?? -1f);
             Add(json, "GameShadowDistance", effects?.GameShadowDistance ?? -1f);
             Add(json, "ShadowResolutionCap", effects?.ShadowResolutionCap ?? -1);
-            return json.Append('}').ToString();
+            json.Append('}');
+            return Same(json, current) ? current : json.ToString();
         }
 
-        private static void Add(StringBuilder json, string key, int value) =>
-            json.Append(",\"").Append(key).Append("\":").Append(value.ToString(CultureInfo.InvariantCulture));
+        private static bool Same(StringBuilder json, string text)
+        {
+            if (text == null || json.Length != text.Length) return false;
+            for (int i = 0; i < text.Length; i++)
+                if (json[i] != text[i]) return false;
+            return true;
+        }
 
+        // Digits are written directly; int.ToString would allocate a string per value.
+        private static void Add(StringBuilder json, string key, int value)
+        {
+            json.Append(",\"").Append(key).Append("\":");
+            long number = value;
+            if (number < 0)
+            {
+                json.Append('-');
+                number = -number;
+            }
+            int start = json.Length;
+            do
+            {
+                json.Append((char)('0' + (int)(number % 10)));
+                number /= 10;
+            } while (number > 0);
+            for (int a = start, b = json.Length - 1; a < b; a++, b--)
+            {
+                char c = json[a];
+                json[a] = json[b];
+                json[b] = c;
+            }
+        }
+
+        // Float texts are cached per position, so unchanged values reuse their string.
         private static void Add(StringBuilder json, string key, float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value)) value = 0;
-            json.Append(",\"").Append(key).Append("\":").Append(value.ToString("R", CultureInfo.InvariantCulture));
+            if (float.IsNaN(value) || float.IsInfinity(value) || value == 0f) value = 0f;
+            int index = s_FloatIndex++;
+            if (index >= s_FloatValues.Length)
+            {
+                Array.Resize(ref s_FloatValues, index * 2);
+                Array.Resize(ref s_FloatTexts, index * 2);
+            }
+            if (s_FloatTexts[index] == null || !s_FloatValues[index].Equals(value))
+            {
+                s_FloatValues[index] = value;
+                s_FloatTexts[index] = value.ToString("R", CultureInfo.InvariantCulture);
+            }
+            json.Append(",\"").Append(key).Append("\":").Append(s_FloatTexts[index]);
         }
     }
 }

@@ -18,7 +18,44 @@ namespace Advanced_Graphics
             internal float2[] Left, Right;
             internal float[] Along;
             internal ulong Key;
-            internal int SizeX, SizeY;
+            internal int SizeX, SizeY, Scan;
+        }
+
+        private readonly Dictionary<ulong, CurveDecal> curveDecals = new Dictionary<ulong, CurveDecal>();
+        private readonly List<ulong> curveKeys = new List<ulong>();
+        private int curveScan;
+
+        // Curves stay for the next scan, so a resting camera creates no new curve arrays.
+        private CurveDecal GetCurveDecal(Bezier4x3 curve, float from, float to, float lateral, float width, uint variant)
+        {
+            ulong key = CurveKey(curve, from, to, lateral, width, variant);
+            if (curveDecals.TryGetValue(key, out var cached))
+            {
+                cached.Scan = curveScan;
+                return cached;
+            }
+            var decal = CreateCurveDecal(curve, from, to, lateral, width, key);
+            if (decal != null)
+            {
+                decal.Scan = curveScan;
+                curveDecals.Add(key, decal);
+            }
+            return decal;
+        }
+
+        private void PruneCurveDecals()
+        {
+            curveKeys.Clear();
+            foreach (var pair in curveDecals)
+                if (pair.Value.Scan != curveScan) curveKeys.Add(pair.Key);
+            foreach (var key in curveKeys) curveDecals.Remove(key);
+        }
+
+        private static ulong CurveKey(Bezier4x3 curve, float from, float to, float lateral, float width, uint variant)
+        {
+            uint shape = math.hash(new uint4(PositionHash(curve.a), PositionHash(curve.b), PositionHash(curve.c), PositionHash(curve.d)));
+            uint settings = math.hash(new uint4(math.hash(new float4(from, to, lateral, width)), variant, 251u, 991u));
+            return ((ulong)shape << 32) | settings;
         }
 
         private sealed class BentMaterial
@@ -28,7 +65,7 @@ namespace Advanced_Graphics
             internal int LastFrame;
         }
 
-        private static CurveDecal CreateCurveDecal(Bezier4x3 curve, float from, float to, float lateral, float width, uint variant)
+        private static CurveDecal CreateCurveDecal(Bezier4x3 curve, float from, float to, float lateral, float width, ulong key)
         {
             var start = LanePosition(curve, from, lateral);
             var end = LanePosition(curve, to, lateral);
@@ -83,8 +120,6 @@ namespace Advanced_Graphics
                 along[i] /= arcLength;
             }
 
-            uint shape = math.hash(new uint4(PositionHash(curve.a), PositionHash(curve.b), PositionHash(curve.c), PositionHash(curve.d)));
-            uint settings = math.hash(new uint4(math.hash(new float4(from, to, lateral, width)), variant, 251u, 991u));
             return new CurveDecal
             {
                 Matrix = matrix,
@@ -93,7 +128,7 @@ namespace Advanced_Graphics
                 Left = left,
                 Right = right,
                 Along = along,
-                Key = ((ulong)shape << 32) | settings,
+                Key = key,
                 SizeX = Mathf.Clamp(Mathf.CeilToInt(size.x * 17f), 48, 256),
                 SizeY = Mathf.Clamp(Mathf.CeilToInt(size.y * 17f), 48, 256)
             };
@@ -111,7 +146,8 @@ namespace Advanced_Graphics
             buildsRemaining--;
 
             int width = curve.SizeX, height = curve.SizeY;
-            var pixels = new Color32[width * height];
+            var pixels = Grow(ref pixelBuffer, width * height);
+            Array.Clear(pixels, 0, width * height);
             for (int i = 0; i < CurveSamples; i++)
             {
                 var a = curve.Left[i];
@@ -129,8 +165,7 @@ namespace Advanced_Graphics
             try
             {
                 texture = NewTexture(width, height, "EGT Curved tire track");
-                texture.SetPixels32(pixels);
-                texture.Apply(true, true);
+                Upload(texture, pixels, width * height);
                 material = new Material(style.Material) { name = "EGT Curved tire track" };
                 material.SetTexture("_BaseColorMap", texture);
                 normal = TrackNormal(pixels, width, height, "EGT Curved tire track");
@@ -219,6 +254,7 @@ namespace Advanced_Graphics
                 if (value.Normal != null) UnityEngine.Object.Destroy(value.Normal);
             }
             bentMaterials.Clear();
+            curveDecals.Clear();
         }
     }
 }
