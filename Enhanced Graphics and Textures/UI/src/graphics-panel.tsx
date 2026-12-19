@@ -9,6 +9,7 @@ import { graphicsState$ as state$, group } from "./bindings";
 type GraphicKey = "TreeLodDistance" | "GlobalDetailScalePercent" | "TerrainTessellationLevel" |
     "TerrainPatchSizeUnits" | "ShadowResolution" | "ShadowDistancePercent" | "SmallShadowCasterThreshold" |
     "TaaSharpenStrength" | "TaaStabilityEnabled" | "TaaStabilityStrength" | "BloomMode" | "BloomIntensity" | "SunBloomStrength" | "SkyExposure" |
+    "LensFlarePercent" | "LensFlareSizePercent" | "SunGlarePercent" |
     "ContactShadowsEnabled" | "ContactShadowLength" | "ContactShadowOpacityPercent" | "ContactShadowDistance" |
     "AmbientOcclusionStrengthPercent" | "AmbientOcclusionRadiusPercent" | "ShadowCascadeFocus" |
     "ExposureCompensation" | "ExposureAdaptationPercent" | "FogDensityPercent";
@@ -19,7 +20,7 @@ const tabs: Tab[] = ["Details", "Terrain", "Shadows", "Effects", "AntiAliasing",
 const initial: State = { show: false, x: -1, y: -1, TreeLodDistance: 100, GlobalDetailScalePercent: 100,
     TerrainTessellationLevel: 0, TerrainPatchSizeUnits: 0, ShadowResolution: 0, DefaultShadowResolution: 0, GameTessellation: 0, GamePatchSize: 0, ShadowDistancePercent: 100,
     SmallShadowCasterThreshold: 0, TaaSharpenStrength: 0, TaaStabilityEnabled: 0, TaaStabilityStrength: 0.5, BloomMode: 0, BloomIntensity: 0.2,
-    SunBloomStrength: 1, SkyExposure: 0, ContactShadowsEnabled: 0, ContactShadowLength: 0.3, ContactShadowOpacityPercent: 100,
+    SunBloomStrength: 1, SkyExposure: 0, LensFlarePercent: 100, LensFlareSizePercent: 100, SunGlarePercent: 100, ContactShadowsEnabled: 0, ContactShadowLength: 0.3, ContactShadowOpacityPercent: 100,
     ContactShadowDistance: 300, AmbientOcclusionStrengthPercent: 100, AmbientOcclusionRadiusPercent: 100, ShadowCascadeFocus: 0,
     ExposureCompensation: 0, ExposureAdaptationPercent: 100, FogDensityPercent: 100, GameAoIntensity: -1, GameFogDistance: -1, GameFirstCascade: -1, GameShadowDistance: -1, ShadowResolutionCap: -1 };
 const contactKeys: GraphicKey[] = ["ContactShadowLength", "ContactShadowOpacityPercent", "ContactShadowDistance"];
@@ -35,6 +36,9 @@ const controls: (SliderControl & { key: GraphicKey; tab: Tab })[] = [
     { key: "SmallShadowCasterThreshold", label: "SmallShadowCasterThreshold", tab: "Shadows", min: 0, max: 10, step: 1 },
     { key: "BloomIntensity", label: "BloomIntensity", tab: "Lighting", min: 0, max: 1, step: 0.01 },
     { key: "SunBloomStrength", label: "SunBloomStrength", tab: "Lighting", min: 0, max: 5, step: 0.05 },
+    { key: "SunGlarePercent", label: "SunGlarePercent", tab: "Lighting", min: 0, max: 200, step: 5 },
+    { key: "LensFlarePercent", label: "LensFlarePercent", tab: "Lighting", min: 0, max: 300, step: 5 },
+    { key: "LensFlareSizePercent", label: "LensFlareSizePercent", tab: "Lighting", min: 25, max: 300, step: 5 },
     { key: "SkyExposure", label: "SkyExposure", tab: "Lighting", min: -5, max: 5, step: 0.05 },
     { key: "ExposureCompensation", label: "ExposureCompensation", tab: "Lighting", min: -3, max: 3, step: 0.05 },
     { key: "ExposureAdaptationPercent", label: "ExposureAdaptationPercent", tab: "Lighting", min: 10, max: 500, step: 10 },

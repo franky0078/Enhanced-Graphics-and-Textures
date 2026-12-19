@@ -903,6 +903,7 @@ namespace Advanced_Graphics
             AddModuleEntries(entries);
             ApplyAdditionalTranslations(entries, detail, shadow, culling);
             AddEffectEntries(entries);
+            AddFlareEntries(entries);
             AddCurbAndWearEntries(entries);
             AddHarborEntries(entries);
             return entries;

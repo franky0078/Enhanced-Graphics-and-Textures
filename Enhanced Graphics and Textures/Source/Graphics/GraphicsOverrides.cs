@@ -11,6 +11,7 @@ namespace Advanced_Graphics
     {
         private readonly GraphicsLightingOverrides m_Lighting = new GraphicsLightingOverrides();
         private readonly GraphicsEffectOverrides m_Effects = new GraphicsEffectOverrides();
+        private readonly GraphicsFlareOverrides m_Flares = new GraphicsFlareOverrides();
         private bool m_EffectsFailed;
         private float m_BaseDetail;
         private int m_BaseCache;
@@ -371,8 +372,10 @@ namespace Advanced_Graphics
 
         public void ApplyLighting(Setting options, HDAdditionalLightData sun)
         {
+            m_Lighting.UpdateGlare(options, sun);
             m_Lighting.ApplyVolume(options);
             m_Lighting.ApplySun(options, sun);
+            m_Flares.Apply(options);
         }
 
         public GraphicsEffectOverrides Effects => m_Effects;
@@ -395,6 +398,7 @@ namespace Advanced_Graphics
         {
             m_Lighting.Restore();
             m_Effects.Restore();
+            m_Flares.Restore();
             RestoreTaa();
             m_TaaCamera = null;
             m_MainCamera = null;

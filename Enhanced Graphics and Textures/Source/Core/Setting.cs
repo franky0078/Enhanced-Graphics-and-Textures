@@ -628,6 +628,7 @@ namespace Advanced_Graphics
             SunBloomStrength = 1f;
             ResetSkyExposureDefaults();
             ResetEffectDefaults();
+            ResetFlareDefaults();
             RoadAsphaltDetail = 0;
             RoadAsphaltEnabled = false;
             AsphaltSource = RoadTextureSource.Generated;

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -19,6 +21,10 @@ namespace Advanced_Graphics
         private float m_BaseFlareSize, m_LastFlareSize;
         private float m_BaseFlareFalloff, m_LastFlareFalloff;
         private bool m_TouchedSun;
+        // 0 = sun not in view, 1 = looking straight at it; smoothed like an eye adapting.
+        private float m_GlareWeight;
+        private readonly List<Volume> m_GameVolumes = new List<Volume>();
+        private int m_VolumeRefresh;
 
         public void ApplyVolume(Setting options)
         {
@@ -26,7 +32,19 @@ namespace Advanced_Graphics
             bool bloom = options.BloomMode != Setting.BloomControl.GameDefault ||
                 !Mathf.Approximately(options.BloomIntensity, 0.2f);
             bool sky = !Mathf.Approximately(options.SkyExposure, 0f);
-            if (!bloom && !sky)
+            float glare = GlareFactor(options);
+            bool glareOn = options.BloomMode != Setting.BloomControl.Disabled && Mathf.Abs(glare - 1f) > 0.001f;
+            float baseBloom = bloom ? FiniteClamp(options.BloomIntensity, 0f, 1f, 0.2f) : -1f;
+            float gameDirt = -1f;
+            if (glareOn)
+            {
+                // Game default: glare scales the bloom the game (or Lumina) currently uses.
+                if (--m_VolumeRefresh <= 0) RefreshGameVolumes();
+                if (!bloom) baseBloom = GameBloom(false);
+                gameDirt = GameBloom(true);
+                glareOn = baseBloom >= 0f;
+            }
+            if (!bloom && !sky && !glareOn)
             {
                 if (m_Volume != null) m_Volume.enabled = false;
                 return;
@@ -34,7 +52,7 @@ namespace Advanced_Graphics
             if (m_Volume == null)
             {
                 m_Holder = new GameObject("Enhanced Graphics lighting") { hideFlags = HideFlags.HideAndDontSave };
-                Object.DontDestroyOnLoad(m_Holder);
+                UnityEngine.Object.DontDestroyOnLoad(m_Holder);
                 m_Volume = m_Holder.AddComponent<Volume>();
                 m_Volume.isGlobal = true;
                 m_Volume.priority = 10000f;
@@ -45,9 +63,12 @@ namespace Advanced_Graphics
                 m_Bloom = m_Profile.Add<Bloom>();
                 m_Sky = m_Profile.Add<PhysicallyBasedSky>();
             }
-            m_Bloom.active = bloom;
+            m_Bloom.active = bloom || glareOn;
             m_Bloom.intensity.Override(options.BloomMode == Setting.BloomControl.Disabled ?
-                0f : FiniteClamp(options.BloomIntensity, 0f, 1f, 0.2f));
+                0f : Mathf.Clamp01(baseBloom * (glareOn ? glare : 1f)));
+            // Lens dirt lights up when looking into the sun, so it follows the glare too.
+            if (glareOn && gameDirt > 0f) m_Bloom.dirtIntensity.Override(gameDirt * glare);
+            else m_Bloom.dirtIntensity.overrideState = false;
 
             m_Sky.active = false;
             if (sky)
@@ -68,7 +89,66 @@ namespace Advanced_Graphics
                     m_Sky.active = true;
                 }
             }
-            m_Volume.enabled = bloom || m_Sky.active;
+            m_Volume.enabled = m_Bloom.active || m_Sky.active;
+        }
+
+        // Per frame before ApplyVolume: how directly the camera looks at the sun.
+        public void UpdateGlare(Setting options, HDAdditionalLightData sun)
+        {
+            float target = 0f;
+            if (options != null && options.SunGlarePercent != 100 && sun != null)
+            {
+                var camera = Camera.main;
+                var toSun = -sun.transform.forward;
+                if (camera != null && toSun.y > 0f)
+                {
+                    var view = camera.WorldToViewportPoint(camera.transform.position + toSun * 1000f);
+                    if (view.z > 0f)
+                    {
+                        // Full inside the inner screen, fading out a little beyond the edges; none at night.
+                        float edge = Mathf.Max(Mathf.Abs(view.x - 0.5f), Mathf.Abs(view.y - 0.5f));
+                        target = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.7f, edge))) * Mathf.Clamp01(toSun.y * 10f);
+                    }
+                }
+            }
+            float step = 1f - Mathf.Exp(-4f * Mathf.Min(Time.unscaledDeltaTime, 0.25f));
+            m_GlareWeight = Mathf.Abs(target - m_GlareWeight) < 0.001f ? target : m_GlareWeight + (target - m_GlareWeight) * step;
+        }
+
+        private float GlareFactor(Setting options) =>
+            Mathf.Lerp(1f, Mathf.Clamp(options.SunGlarePercent, 0, Setting.MaxSunGlarePercent) / 100f, m_GlareWeight);
+
+        // The mod's own volumes are left out, so the value always comes from the game or another mod.
+        private void RefreshGameVolumes()
+        {
+            m_VolumeRefresh = 120;
+            m_GameVolumes.Clear();
+            Volume[] volumes;
+            try { volumes = VolumeManager.instance.GetVolumes(~0); }
+            catch (Exception) { return; }
+            foreach (var volume in volumes)
+            {
+                if (volume == null || !volume.isGlobal) continue;
+                var name = volume.gameObject.name;
+                if (name.StartsWith("Enhanced Graphics", StringComparison.Ordinal) ||
+                    name.StartsWith("Advanced Graphics", StringComparison.Ordinal)) continue;
+                m_GameVolumes.Add(volume);
+            }
+        }
+
+        // Highest-priority active value; -1 = no volume sets it.
+        private float GameBloom(bool dirt)
+        {
+            for (int i = m_GameVolumes.Count - 1; i >= 0; i--)
+            {
+                var volume = m_GameVolumes[i];
+                if (volume == null || !volume.enabled || volume.weight <= 0f || !volume.gameObject.activeInHierarchy) continue;
+                var profile = volume.HasInstantiatedProfile() ? volume.profile : volume.sharedProfile;
+                if (profile == null || !profile.TryGet<Bloom>(out var bloom) || bloom == null || !bloom.active) continue;
+                if (dirt ? bloom.dirtIntensity.overrideState : bloom.intensity.overrideState)
+                    return dirt ? bloom.dirtIntensity.value : bloom.intensity.value;
+            }
+            return -1f;
         }
 
         public void ApplySun(Setting options, HDAdditionalLightData sun)
@@ -138,12 +218,12 @@ namespace Advanced_Graphics
         {
             RestoreSun();
             m_Sun = null;
-            if (m_Holder != null) Object.Destroy(m_Holder);
+            if (m_Holder != null) UnityEngine.Object.Destroy(m_Holder);
             if (m_Profile != null)
             {
                 foreach (var component in m_Profile.components)
-                    if (component != null) Object.Destroy(component);
-                Object.Destroy(m_Profile);
+                    if (component != null) UnityEngine.Object.Destroy(component);
+                UnityEngine.Object.Destroy(m_Profile);
             }
             m_Holder = null;
             m_Volume = null;
@@ -152,6 +232,9 @@ namespace Advanced_Graphics
             m_Sky = null;
             m_GameLightingVolume = null;
             m_LightingLookupFrames = 0;
+            m_GlareWeight = 0f;
+            m_GameVolumes.Clear();
+            m_VolumeRefresh = 0;
         }
     }
 }

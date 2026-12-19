@@ -220,6 +220,9 @@ namespace Advanced_Graphics
                     case "BloomMode": s.BloomMode = (Setting.BloomControl)ClampInt(value, 0, 2); break;
                     case "BloomIntensity": s.BloomIntensity = ClampFloat(value, 0, 1); break;
                     case "SunBloomStrength": s.SunBloomStrength = ClampFloat(value, 0, 5); break;
+                    case "LensFlarePercent": s.LensFlarePercent = ClampInt(value, 0, Setting.MaxLensFlarePercent); break;
+                    case "LensFlareSizePercent": s.LensFlareSizePercent = ClampInt(value, Setting.MinLensFlareSizePercent, Setting.MaxLensFlareSizePercent); break;
+                    case "SunGlarePercent": s.SunGlarePercent = ClampInt(value, 0, Setting.MaxSunGlarePercent); break;
                     case "SkyExposure": s.SkyExposure = ClampFloat(value, -5, 5); break;
                     case "ContactShadowsEnabled": s.ContactShadowsEnabled = value != 0; break;
                     case "ContactShadowLength": s.ContactShadowLength = ClampFloat(value, 0.01f, 1); break;
@@ -256,7 +259,7 @@ namespace Advanced_Graphics
         private static readonly string[] ResetKeys = {
             "TreeLodDistance", "GlobalDetailScalePercent", "TerrainTessellationLevel", "TerrainPatchSizeUnits",
             "ShadowResolution", "ShadowDistancePercent", "SmallShadowCasterThreshold", "TaaSharpenStrength", "TaaStabilityEnabled", "TaaStabilityStrength",
-            "BloomMode", "SunBloomStrength", "SkyExposure",
+            "BloomMode", "SunBloomStrength", "LensFlarePercent", "LensFlareSizePercent", "SunGlarePercent", "SkyExposure",
             "ContactShadowsEnabled", "ContactShadowLength", "ContactShadowOpacityPercent", "ContactShadowDistance",
             "AmbientOcclusionStrengthPercent", "AmbientOcclusionRadiusPercent", "ShadowCascadeFocus",
             "ExposureCompensation", "ExposureAdaptationPercent", "FogDensityPercent"
@@ -352,6 +355,9 @@ namespace Advanced_Graphics
                 case "BloomMode":
                 case "BloomIntensity": s.BloomMode = Setting.BloomControl.GameDefault; s.BloomIntensity = 0.2f; break;
                 case "SunBloomStrength": s.SunBloomStrength = 1f; break;
+                case "LensFlarePercent": s.LensFlarePercent = 100; break;
+                case "LensFlareSizePercent": s.LensFlareSizePercent = 100; break;
+                case "SunGlarePercent": s.SunGlarePercent = 100; break;
                 case "SkyExposure": s.SkyExposure = 0; break;
                 case "ContactShadowsEnabled": s.ContactShadowsEnabled = false; break;
                 case "ContactShadowLength": s.ContactShadowLength = 0.3f; break;
@@ -479,6 +485,9 @@ namespace Advanced_Graphics
             Add(json, "BloomMode", (int)s.BloomMode);
             Add(json, "BloomIntensity", s.BloomIntensity);
             Add(json, "SunBloomStrength", s.SunBloomStrength);
+            Add(json, "LensFlarePercent", s.LensFlarePercent);
+            Add(json, "LensFlareSizePercent", s.LensFlareSizePercent);
+            Add(json, "SunGlarePercent", s.SunGlarePercent);
             Add(json, "SkyExposure", s.SkyExposure);
             Add(json, "ContactShadowsEnabled", s.ContactShadowsEnabled ? 1 : 0);
             Add(json, "ContactShadowLength", s.ContactShadowLength);

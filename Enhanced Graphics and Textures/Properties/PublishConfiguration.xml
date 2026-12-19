@@ -20,6 +20,8 @@
 - Mipmap bias for all surfaces
 - 16× anisotropic texture filtering for modified surface textures
 - Exposure compensation and exposure adaptation speed
+- Sun glare (%) lowers or raises bloom and lens dirt only while the sun is in view.
+- Lens flare (%) and Lens flare size (%) scale or switch off the lens flares.
 
 Higher settings can increase GPU load and memory use. Adjust one setting at a time and compare both image quality and frame rate.
 
@@ -188,13 +190,15 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.3.1" />
+	<ModVersion Value="2.3.2" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
-
+	
+- added "Sun glare (%)": lowers or raises bloom and lens dirt only while the sun is in view.
+- added "Lens flare (%)" and "Lens flare size (%)": scale or switch off the lens flares.
 - garbage collection improvements.</ChangeLog>
 
 	<!--Optional discussion link.-->
