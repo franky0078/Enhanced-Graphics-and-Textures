@@ -190,16 +190,14 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.3.2" />
+	<ModVersion Value="2.3.3" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
 	
-- added "Sun glare (%)": lowers or raises bloom and lens dirt only while the sun is in view.
-- added "Lens flare (%)" and "Lens flare size (%)": scale or switch off the lens flares.
-- garbage collection improvements.</ChangeLog>
+- performance improvements when lens flares are scaling.</ChangeLog>
 
 	<!--Optional discussion link.-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/enhanced-graphics-and-textures.1943428/" />
