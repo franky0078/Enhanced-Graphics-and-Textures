@@ -52,6 +52,7 @@ namespace Advanced_Graphics
             if (cameraUpdate != null) m_CameraUpdate = cameraUpdate;
             if (s == null || !s.GraphicsEnabled)
             {
+                RestoreLowSun();
                 Release();
                 return;
             }
@@ -371,6 +372,7 @@ namespace Advanced_Graphics
 
         public void Restore()
         {
+            RestoreLowSun();
             Release();
             if (m_Holder != null) UnityEngine.Object.Destroy(m_Holder);
             if (m_Profile != null)

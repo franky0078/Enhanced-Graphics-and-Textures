@@ -194,7 +194,7 @@ export function RoadSlider({ control, label, description, value, displayValue, o
     </div>;
 }
 
-export function RoadPanel({ panelClass }: { panelClass: string }) {
+export function RoadPanel({ panelClass, nativeLauncherClass }: { panelClass: string; nativeLauncherClass: string }) {
     const raw = useValue(state$);
     const grassRaw = useValue(grassState$);
     const footpathRaw = useValue(footpathState$);
@@ -344,7 +344,7 @@ export function RoadPanel({ panelClass }: { panelClass: string }) {
     const prefix = prefixes[surface];
     return <>
         <Tooltip tooltip={launcherTitle} direction="down">
-        <button className={`${styles.launcher} ${open ? styles.active : ""}`}
+        <button className={`${styles.launcher} ${open ? styles.active : ""} ${nativeLauncherClass}`} data-franky-native-launcher={nativeLauncherClass || undefined}
             onClick={() => setOpen(!open)}
             aria-label={launcherTitle}>
             <svg viewBox="0 0 28 28" width="25" height="25" aria-hidden="true">

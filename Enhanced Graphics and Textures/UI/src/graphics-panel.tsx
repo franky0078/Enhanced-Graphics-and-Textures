@@ -11,18 +11,18 @@ type GraphicKey = "TreeLodDistance" | "GlobalDetailScalePercent" | "TerrainTesse
     "TaaSharpenStrength" | "TaaStabilityEnabled" | "TaaStabilityStrength" | "BloomMode" | "BloomIntensity" | "SunBloomStrength" | "SkyExposure" |
     "LensFlarePercent" | "LensFlareSizePercent" | "SunGlarePercent" |
     "ContactShadowsEnabled" | "ContactShadowLength" | "ContactShadowOpacityPercent" | "ContactShadowDistance" |
-    "AmbientOcclusionStrengthPercent" | "AmbientOcclusionRadiusPercent" | "ShadowCascadeFocus" |
+    "AmbientOcclusionStrengthPercent" | "AmbientOcclusionRadiusPercent" | "ShadowCascadeFocus" | "LowSunShadowResolution" | "LowSunAngle" |
     "ExposureCompensation" | "ExposureAdaptationPercent" | "FogDensityPercent";
 type State = Record<GraphicKey, number> & { show: boolean; x: number; y: number; DefaultShadowResolution: number; GameTessellation: number; GamePatchSize: number;
-    GameAoIntensity: number; GameFogDistance: number; GameFirstCascade: number; GameShadowDistance: number; ShadowResolutionCap: number };
+    GameAoIntensity: number; GameFogDistance: number; GameFirstCascade: number; GameShadowDistance: number; ShadowResolutionCap: number; SunElevation: number; LowSunActive: number };
 type Tab = "Details" | "Terrain" | "Shadows" | "Lighting" | "AntiAliasing" | "Effects";
 const tabs: Tab[] = ["Details", "Terrain", "Shadows", "Effects", "AntiAliasing", "Lighting"];
 const initial: State = { show: false, x: -1, y: -1, TreeLodDistance: 100, GlobalDetailScalePercent: 100,
     TerrainTessellationLevel: 0, TerrainPatchSizeUnits: 0, ShadowResolution: 0, DefaultShadowResolution: 0, GameTessellation: 0, GamePatchSize: 0, ShadowDistancePercent: 100,
     SmallShadowCasterThreshold: 0, TaaSharpenStrength: 0, TaaStabilityEnabled: 0, TaaStabilityStrength: 0.5, BloomMode: 0, BloomIntensity: 0.2,
     SunBloomStrength: 1, SkyExposure: 0, LensFlarePercent: 100, LensFlareSizePercent: 100, SunGlarePercent: 100, ContactShadowsEnabled: 0, ContactShadowLength: 0.3, ContactShadowOpacityPercent: 100,
-    ContactShadowDistance: 300, AmbientOcclusionStrengthPercent: 100, AmbientOcclusionRadiusPercent: 100, ShadowCascadeFocus: 0,
-    ExposureCompensation: 0, ExposureAdaptationPercent: 100, FogDensityPercent: 100, GameAoIntensity: -1, GameFogDistance: -1, GameFirstCascade: -1, GameShadowDistance: -1, ShadowResolutionCap: -1 };
+    ContactShadowDistance: 300, AmbientOcclusionStrengthPercent: 100, AmbientOcclusionRadiusPercent: 100, ShadowCascadeFocus: 0, LowSunShadowResolution: 0, LowSunAngle: 20,
+    ExposureCompensation: 0, ExposureAdaptationPercent: 100, FogDensityPercent: 100, GameAoIntensity: -1, GameFogDistance: -1, GameFirstCascade: -1, GameShadowDistance: -1, ShadowResolutionCap: -1, SunElevation: -90, LowSunActive: 0 };
 const contactKeys: GraphicKey[] = ["ContactShadowLength", "ContactShadowOpacityPercent", "ContactShadowDistance"];
 const controls: (SliderControl & { key: GraphicKey; tab: Tab })[] = [
     { key: "TaaStabilityStrength", label: "TaaStabilityStrength", tab: "AntiAliasing", min: 0, max: 1, step: 0.01 },
@@ -32,6 +32,8 @@ const controls: (SliderControl & { key: GraphicKey; tab: Tab })[] = [
     { key: "TerrainTessellationLevel", label: "TerrainTessellationLevel", tab: "Terrain", min: 0, max: 16, step: 1 },
     { key: "TerrainPatchSizeUnits", label: "TerrainPatchSizeUnits", tab: "Terrain", min: 0, max: 128, step: 1 },
     { key: "ShadowResolution", label: "ShadowResolution", tab: "Shadows", min: 0, max: 8192, step: 512 },
+    { key: "LowSunShadowResolution", label: "LowSunShadowResolution", tab: "Shadows", min: 0, max: 4096, step: 512 },
+    { key: "LowSunAngle", label: "LowSunAngle", tab: "Shadows", min: 5, max: 60, step: 1 },
     { key: "ShadowDistancePercent", label: "ShadowDistancePercent", tab: "Shadows", min: 25, max: 200, step: 5 },
     { key: "SmallShadowCasterThreshold", label: "SmallShadowCasterThreshold", tab: "Shadows", min: 0, max: 10, step: 1 },
     { key: "BloomIntensity", label: "BloomIntensity", tab: "Lighting", min: 0, max: 1, step: 0.01 },
@@ -198,6 +200,7 @@ export function GraphicsPanel({ panelClass }: { panelClass: string }) {
                     {draft.ShadowResolution === 0 ? ` (${text("GameDefault", "Game default")})` : ""}
                     {value.ShadowResolutionCap > 0 ? `, max. ${value.ShadowResolutionCap}` : ""}
                     {value.GameShadowDistance > 0 ? ` · ${text("ShadowRangeNow", "Game shadow range now")}: ${Math.round(value.GameShadowDistance)} m` + (draft.ShadowDistancePercent !== 100 ? ` → ${Math.round(Math.max(50, value.GameShadowDistance * draft.ShadowDistancePercent / 100))} m` : "") : ""}
+                    {draft.LowSunShadowResolution > 0 ? ` · ${text("SunHeight", "Sun height")}: ${value.SunElevation}°${value.LowSunActive ? ` → ${draft.LowSunShadowResolution}` : ""}` : ""}
                 </p>}
                 {tab === "AntiAliasing" && <div className={styles.source}>
                     <Tooltip tooltip={text("TipTaaStabilityEnabled", "Enable TAA anti-flicker override")}>
@@ -245,7 +248,8 @@ export function GraphicsPanel({ panelClass }: { panelClass: string }) {
                         onClick={() => reset("BloomMode")}>↺</button></Tooltip>
                 </div>}
                 {controls.filter(control => control.tab === tab &&
-                    (draft.ContactShadowsEnabled !== 0 || !contactKeys.includes(control.key))).map(control => <div key={control.key} className={styles.graphicsControl}>
+                    (draft.ContactShadowsEnabled !== 0 || !contactKeys.includes(control.key)) &&
+                    (draft.LowSunShadowResolution > 0 || control.key !== "LowSunAngle")).map(control => <div key={control.key} className={styles.graphicsControl}>
                     <RoadSlider control={control} label={text(control.key, control.label)}
                         description={text(`Tip${control.key}`, control.label)} value={draft[control.key]}
                         onChange={next => set(control.key, next)} onCommit={flush} />

@@ -49,20 +49,35 @@ namespace Advanced_Graphics
         private void ApplyShadowResolution(Setting s, HDAdditionalLightData sun)
         {
             int cap = ResolutionCap();
-            if (s.ShadowResolution <= 0 || sun == null)
+            var value = sun != null ? sun.shadowResolution : null;
+            if (value == null)
             {
                 m_ResolutionSun = null;
                 return;
             }
-            int resolution = Mathf.Clamp(s.ShadowResolution, 512, 8192);
-            if (cap > 0) resolution = Mathf.Min(resolution, cap);
-            var value = sun.shadowResolution;
-            if (value == null) return;
+            int normal = s.ShadowResolution > 0 ? Mathf.Clamp(s.ShadowResolution, 512, 8192) : 0;
+            if (cap > 0) normal = Mathf.Min(normal, cap);
+            int low = LowSunResolution(s, sun);
+            if (low > 0) TrackLowSunBase(sun, value, normal);
+            int reference = normal > 0 ? normal : m_LowBase;
+            if (low <= 0 || reference <= low)
+            {
+                RestoreLowSun();
+                low = 0;
+            }
+            int resolution = low > 0 ? low : normal;
+            if (resolution <= 0)
+            {
+                m_ResolutionSun = null;
+                return;
+            }
+            if (low > 0) m_LowSun = sun;
             if (sun == m_ResolutionSun && value.useOverride && value.@override == resolution) return;
             sun.SetShadowResolutionOverride(true);
             sun.SetShadowResolution(resolution);
             if (sun != m_ResolutionSun || resolution != m_LastResolution)
-                Mod.LogLater("Graphics sun shadow map " + resolution + " (setting " + s.ShadowResolution + ", limit " + (cap > 0 ? cap.ToString() : "?") + ").");
+                Mod.LogLater("Graphics sun shadow map " + resolution + " (setting " + s.ShadowResolution +
+                    ", low sun " + (low > 0 ? "on" : "off") + ", sun " + SunElevation + " deg, limit " + (cap > 0 ? cap.ToString() : "?") + ").");
             m_ResolutionSun = sun;
             m_LastResolution = resolution;
         }

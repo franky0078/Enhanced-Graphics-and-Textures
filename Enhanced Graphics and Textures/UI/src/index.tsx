@@ -14,7 +14,17 @@ const register: ModRegistrar = registry => {
     } catch (error) {
         console.warn("[Enhanced Graphics and Textures] Game panel theme unavailable", error);
     }
-    registry.append("GameTopLeft", () => <><RoadPanel panelClass={panelClass} /><GraphicsPanel panelClass={panelClass} /><DebugPanel panelClass={panelClass} /></>);
+    let nativeLauncherClass = "";
+    try {
+        const path = "game-ui/common/input/button/floating-icon-button.module.scss";
+        const classes = registry.registry?.get(path)?.classes ?? registry.get(path, "classes");
+        nativeLauncherClass = typeof classes?.button === "string" ? classes.button.trim() : "";
+    } catch { }
+    registry.append("GameTopLeft", () => <>
+        <RoadPanel panelClass={panelClass} nativeLauncherClass={nativeLauncherClass} />
+        <GraphicsPanel panelClass={panelClass} nativeLauncherClass={nativeLauncherClass} />
+        <DebugPanel panelClass={panelClass} nativeLauncherClass={nativeLauncherClass} />
+    </>);
 };
 
 export default register;

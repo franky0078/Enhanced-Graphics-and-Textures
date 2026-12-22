@@ -360,6 +360,7 @@ namespace Advanced_Graphics
                 entries[prefix + "Tip" + keys[i]] = t[4 + i * 2];
             }
             AddShadowRangeEntries(entries);
+            AddLowSunEntries(entries);
         }
 
         private void AddShadowRangeEntries(Dictionary<string, string> entries)

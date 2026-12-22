@@ -40,6 +40,16 @@ namespace Advanced_Graphics
         [SettingsUISection(MainSection, ShadowsGroup)]
         public int ShadowCascadeFocus { get; set; }
 
+        // Smaller sun shadow map while the sun is low or down; 0 = off.
+        [SettingsUIHidden]
+        [SettingsUISection(MainSection, ShadowsGroup)]
+        public int LowSunShadowResolution { get; set; }
+
+        internal const int DefaultLowSunAngle = 20;
+        [SettingsUIHidden]
+        [SettingsUISection(MainSection, ShadowsGroup)]
+        public int LowSunAngle { get; set; } = DefaultLowSunAngle;
+
         private float m_ExposureCompensation;
         [SettingsUIHidden]
         [SettingsUISection(MainSection, SkyGroup)]
@@ -67,6 +77,8 @@ namespace Advanced_Graphics
             AmbientOcclusionStrengthPercent = 100;
             AmbientOcclusionRadiusPercent = 100;
             ShadowCascadeFocus = 0;
+            LowSunShadowResolution = 0;
+            LowSunAngle = DefaultLowSunAngle;
             ExposureCompensation = 0f;
             ExposureAdaptationPercent = 100;
             FogDensityPercent = 100;

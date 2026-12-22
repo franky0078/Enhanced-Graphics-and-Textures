@@ -11,7 +11,7 @@ type State = { show: boolean; recomputeTangents: boolean; atlasDiagnostic: boole
 const initial: State = { show: false, recomputeTangents: false, atlasDiagnostic: false, railProbe: false, junctionMode: 0, x: -1, y: -1 };
 const act = (action: string) => trigger(group, "debugAction", action);
 
-export function DebugPanel({ panelClass }: { panelClass: string }) {
+export function DebugPanel({ panelClass, nativeLauncherClass }: { panelClass: string; nativeLauncherClass: string }) {
     const raw = useValue(state$);
     const value = React.useMemo(() => {
         try { return { ...initial, ...JSON.parse(raw) } as State; }
@@ -72,7 +72,7 @@ export function DebugPanel({ panelClass }: { panelClass: string }) {
     const modes = [0, 1, 2, 3, 4, 5, 6];
     return <>
         <Tooltip tooltip={text("Open", "Enhanced Graphics and Textures – debug tools")} direction="down">
-            <button className={`${styles.launcher} ${open ? styles.active : ""}`} aria-label={title}
+            <button className={`${styles.launcher} ${open ? styles.active : ""} ${nativeLauncherClass}`} data-franky-native-launcher={nativeLauncherClass || undefined} aria-label={title}
                 onClick={() => setOpen(previous => !previous)}>
                 <svg viewBox="0 0 28 28" width="25" height="25" aria-hidden="true">
                     <ellipse cx="14" cy="16" rx="6" ry="8" fill="none" stroke="currentColor" strokeWidth="2" />

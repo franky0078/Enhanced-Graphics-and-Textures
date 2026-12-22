@@ -231,6 +231,8 @@ namespace Advanced_Graphics
                     case "AmbientOcclusionStrengthPercent": s.AmbientOcclusionStrengthPercent = ClampInt(value, 0, 400); break;
                     case "AmbientOcclusionRadiusPercent": s.AmbientOcclusionRadiusPercent = ClampInt(value, 25, 400); break;
                     case "ShadowCascadeFocus": s.ShadowCascadeFocus = ClampInt(value, 0, 100); break;
+                    case "LowSunShadowResolution": s.LowSunShadowResolution = value < 256 ? 0 : ClampInt(value, 512, 4096); break;
+                    case "LowSunAngle": s.LowSunAngle = ClampInt(value, 5, 60); break;
                     case "ExposureCompensation": s.ExposureCompensation = ClampFloat(value, -3, 3); break;
                     case "ExposureAdaptationPercent": s.ExposureAdaptationPercent = ClampInt(value, 10, 500); break;
                     case "FogDensityPercent": s.FogDensityPercent = ClampInt(value, 0, 400); break;
@@ -261,7 +263,7 @@ namespace Advanced_Graphics
             "ShadowResolution", "ShadowDistancePercent", "SmallShadowCasterThreshold", "TaaSharpenStrength", "TaaStabilityEnabled", "TaaStabilityStrength",
             "BloomMode", "SunBloomStrength", "LensFlarePercent", "LensFlareSizePercent", "SunGlarePercent", "SkyExposure",
             "ContactShadowsEnabled", "ContactShadowLength", "ContactShadowOpacityPercent", "ContactShadowDistance",
-            "AmbientOcclusionStrengthPercent", "AmbientOcclusionRadiusPercent", "ShadowCascadeFocus",
+            "AmbientOcclusionStrengthPercent", "AmbientOcclusionRadiusPercent", "ShadowCascadeFocus", "LowSunShadowResolution", "LowSunAngle",
             "ExposureCompensation", "ExposureAdaptationPercent", "FogDensityPercent"
         };
 
@@ -366,6 +368,8 @@ namespace Advanced_Graphics
                 case "AmbientOcclusionStrengthPercent": s.AmbientOcclusionStrengthPercent = 100; break;
                 case "AmbientOcclusionRadiusPercent": s.AmbientOcclusionRadiusPercent = 100; break;
                 case "ShadowCascadeFocus": s.ShadowCascadeFocus = 0; break;
+                case "LowSunShadowResolution": s.LowSunShadowResolution = 0; break;
+                case "LowSunAngle": s.LowSunAngle = Setting.DefaultLowSunAngle; break;
                 case "ExposureCompensation": s.ExposureCompensation = 0; break;
                 case "ExposureAdaptationPercent": s.ExposureAdaptationPercent = 100; break;
                 case "FogDensityPercent": s.FogDensityPercent = 100; break;
@@ -496,6 +500,8 @@ namespace Advanced_Graphics
             Add(json, "AmbientOcclusionStrengthPercent", s.AmbientOcclusionStrengthPercent);
             Add(json, "AmbientOcclusionRadiusPercent", s.AmbientOcclusionRadiusPercent);
             Add(json, "ShadowCascadeFocus", s.ShadowCascadeFocus);
+            Add(json, "LowSunShadowResolution", s.LowSunShadowResolution);
+            Add(json, "LowSunAngle", s.LowSunAngle);
             Add(json, "ExposureCompensation", s.ExposureCompensation);
             Add(json, "ExposureAdaptationPercent", s.ExposureAdaptationPercent);
             Add(json, "FogDensityPercent", s.FogDensityPercent);
@@ -505,6 +511,8 @@ namespace Advanced_Graphics
             Add(json, "GameFirstCascade", effects?.GameFirstCascade ?? -1f);
             Add(json, "GameShadowDistance", effects?.GameShadowDistance ?? -1f);
             Add(json, "ShadowResolutionCap", effects?.ShadowResolutionCap ?? -1);
+            Add(json, "SunElevation", effects?.SunElevation ?? -90);
+            Add(json, "LowSunActive", effects != null && effects.LowSunActive ? 1 : 0);
             json.Append('}');
             return Same(json, current) ? current : json.ToString();
         }
