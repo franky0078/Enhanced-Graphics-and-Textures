@@ -13,16 +13,20 @@ type GraphicKey = "TreeLodDistance" | "GlobalDetailScalePercent" | "TerrainTesse
     "ContactShadowsEnabled" | "ContactShadowLength" | "ContactShadowOpacityPercent" | "ContactShadowDistance" |
     "AmbientOcclusionStrengthPercent" | "AmbientOcclusionRadiusPercent" | "ShadowCascadeFocus" | "LowSunShadowResolution" | "LowSunAngle" |
     "ExposureCompensation" | "ExposureAdaptationPercent" | "FogDensityPercent";
-type State = Record<GraphicKey, number> & { show: boolean; x: number; y: number; DefaultShadowResolution: number; GameTessellation: number; GamePatchSize: number;
-    GameAoIntensity: number; GameFogDistance: number; GameFirstCascade: number; GameShadowDistance: number; ShadowResolutionCap: number; SunElevation: number; LowSunActive: number };
+type State = Record<GraphicKey, number> & {
+    show: boolean; x: number; y: number; DefaultShadowResolution: number; GameTessellation: number; GamePatchSize: number;
+    GameAoIntensity: number; GameFogDistance: number; GameFirstCascade: number; GameShadowDistance: number; ShadowResolutionCap: number; SunElevation: number; LowSunActive: number
+};
 type Tab = "Details" | "Terrain" | "Shadows" | "Lighting" | "AntiAliasing" | "Effects";
 const tabs: Tab[] = ["Details", "Terrain", "Shadows", "Effects", "AntiAliasing", "Lighting"];
-const initial: State = { show: false, x: -1, y: -1, TreeLodDistance: 100, GlobalDetailScalePercent: 100,
+const initial: State = {
+    show: false, x: -1, y: -1, TreeLodDistance: 100, GlobalDetailScalePercent: 100,
     TerrainTessellationLevel: 0, TerrainPatchSizeUnits: 0, ShadowResolution: 0, DefaultShadowResolution: 0, GameTessellation: 0, GamePatchSize: 0, ShadowDistancePercent: 100,
     SmallShadowCasterThreshold: 0, TaaSharpenStrength: 0, TaaStabilityEnabled: 0, TaaStabilityStrength: 0.5, BloomMode: 0, BloomIntensity: 0.2,
     SunBloomStrength: 1, SkyExposure: 0, LensFlarePercent: 100, LensFlareSizePercent: 100, SunGlarePercent: 100, ContactShadowsEnabled: 0, ContactShadowLength: 0.3, ContactShadowOpacityPercent: 100,
     ContactShadowDistance: 300, AmbientOcclusionStrengthPercent: 100, AmbientOcclusionRadiusPercent: 100, ShadowCascadeFocus: 0, LowSunShadowResolution: 0, LowSunAngle: 20,
-    ExposureCompensation: 0, ExposureAdaptationPercent: 100, FogDensityPercent: 100, GameAoIntensity: -1, GameFogDistance: -1, GameFirstCascade: -1, GameShadowDistance: -1, ShadowResolutionCap: -1, SunElevation: -90, LowSunActive: 0 };
+    ExposureCompensation: 0, ExposureAdaptationPercent: 100, FogDensityPercent: 100, GameAoIntensity: -1, GameFogDistance: -1, GameFirstCascade: -1, GameShadowDistance: -1, ShadowResolutionCap: -1, SunElevation: -90, LowSunActive: 0
+};
 const contactKeys: GraphicKey[] = ["ContactShadowLength", "ContactShadowOpacityPercent", "ContactShadowDistance"];
 const controls: (SliderControl & { key: GraphicKey; tab: Tab })[] = [
     { key: "TaaStabilityStrength", label: "TaaStabilityStrength", tab: "AntiAliasing", min: 0, max: 1, step: 0.01 },
@@ -53,7 +57,7 @@ const controls: (SliderControl & { key: GraphicKey; tab: Tab })[] = [
     { key: "FogDensityPercent", label: "FogDensityPercent", tab: "Effects", min: 0, max: 400, step: 10 },
 ];
 
-export function GraphicsPanel({ panelClass }: { panelClass: string }) {
+export function GraphicsPanel({ panelClass, nativeLauncherClass }: { panelClass: string; nativeLauncherClass: string }) {
     const raw = useValue(state$);
     const value = React.useMemo(() => {
         try { return { ...initial, ...JSON.parse(raw) } as State; }
@@ -132,8 +136,10 @@ export function GraphicsPanel({ panelClass }: { panelClass: string }) {
     React.useEffect(() => {
         const move = (event: MouseEvent) => {
             if (!drag.current) return;
-            const next = clampPosition({ x: drag.current.left + event.clientX - drag.current.x,
-                y: drag.current.top + event.clientY - drag.current.y });
+            const next = clampPosition({
+                x: drag.current.left + event.clientX - drag.current.x,
+                y: drag.current.top + event.clientY - drag.current.y
+            });
             positionRef.current = next;
             setPosition(next);
         };
@@ -163,7 +169,7 @@ export function GraphicsPanel({ panelClass }: { panelClass: string }) {
     const launcherTitle = text("Open", "Enhanced Graphics and Textures – open graphics editor");
     return <>
         <Tooltip tooltip={launcherTitle} direction="down">
-            <button className={`${styles.launcher} ${open ? styles.active : ""}`} aria-label={launcherTitle}
+            <button className={`${styles.launcher} ${open ? styles.active : ""} ${nativeLauncherClass}`} data-franky-native-launcher={nativeLauncherClass || undefined} aria-label={launcherTitle}
                 onClick={() => { flush(); setOpen(previous => !previous); }}>
                 <svg viewBox="0 0 28 28" width="25" height="25" aria-hidden="true">
                     <rect x="3" y="4" width="22" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -250,15 +256,15 @@ export function GraphicsPanel({ panelClass }: { panelClass: string }) {
                 {controls.filter(control => control.tab === tab &&
                     (draft.ContactShadowsEnabled !== 0 || !contactKeys.includes(control.key)) &&
                     (draft.LowSunShadowResolution > 0 || control.key !== "LowSunAngle")).map(control => <div key={control.key} className={styles.graphicsControl}>
-                    <RoadSlider control={control} label={text(control.key, control.label)}
-                        description={text(`Tip${control.key}`, control.label)} value={draft[control.key]}
-                        onChange={next => set(control.key, next)} onCommit={flush} />
-                    <Tooltip tooltip={`${text("Reset", "Reset")} – ${text(control.key, control.label)}`}>
-                        <button className={`${styles.reset} ${styles.graphicsReset}`}
-                            aria-label={`${text("Reset", "Reset")} ${text(control.key, control.label)}`}
-                            onClick={() => reset(control.key)}>↺</button>
-                    </Tooltip>
-                </div>)}
+                        <RoadSlider control={control} label={text(control.key, control.label)}
+                            description={text(`Tip${control.key}`, control.label)} value={draft[control.key]}
+                            onChange={next => set(control.key, next)} onCommit={flush} />
+                        <Tooltip tooltip={`${text("Reset", "Reset")} – ${text(control.key, control.label)}`}>
+                            <button className={`${styles.reset} ${styles.graphicsReset}`}
+                                aria-label={`${text("Reset", "Reset")} ${text(control.key, control.label)}`}
+                                onClick={() => reset(control.key)}>↺</button>
+                        </Tooltip>
+                    </div>)}
                 <div className={styles.separator} />
                 <Tooltip tooltip={text("TipResetAll", "Restore the graphics values in this window.")}>
                     <button className={styles.reset} onClick={() => reset("all")}>{text("ResetAll", "Reset graphics")}</button>
