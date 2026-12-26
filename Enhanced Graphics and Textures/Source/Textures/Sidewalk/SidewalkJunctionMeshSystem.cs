@@ -180,6 +180,7 @@ namespace Advanced_Graphics
         private readonly HashSet<Entity> m_Owned = new HashSet<Entity>();
         private readonly List<Retired> m_Retired = new List<Retired>();
         private PrefabSystem m_Prefabs;
+        private JunctionCompositionAccess m_Access;
         private EntityQuery m_Roads;
         private float m_NextScan;
         private bool m_ScanWanted = true;
@@ -321,6 +322,7 @@ namespace Advanced_Graphics
         {
             base.OnCreate();
             m_Prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            m_Access = World.GetOrCreateSystemManaged<JunctionCompositionAccess>();
             m_Roads = GetEntityQuery(ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Composition>(),
                 ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             m_NetChanges = GetEntityQuery(
@@ -414,17 +416,18 @@ namespace Advanced_Graphics
 
         private void Attach()
         {
+            if (m_Runtimes.Count == 0 && m_TiledParkingEdges.Count == 0 && m_ParkingNodeRoads.Count == 0) return;
             bool announced = false;
+            m_Access.Begin();
             foreach (var pair in m_Runtimes)
             {
                 var runtime = pair.Value;
                 if (runtime.Composition == Entity.Null) continue;
                 var edge = pair.Key.Item1;
                 bool start = pair.Key.Item2;
-                if (!EntityManager.Exists(edge) || EntityManager.HasComponent<Deleted>(edge) ||
-                    !EntityManager.HasComponent<Composition>(edge)) continue;
-                var current = EntityManager.GetComponentData<Composition>(edge);
-                var native = m_Attached.TryGetValue(edge, out var saved) ? saved : current;
+                if (!m_Access.Compositions.TryGetComponent(edge, out var current) || m_Access.Deleted.HasComponent(edge)) continue;
+                bool attached = m_Attached.TryGetValue(edge, out var native);
+                if (!attached) native = current;
                 if ((start ? native.m_StartNode : native.m_EndNode) != runtime.Source)
                 {
                     runtime.Signature = 0;
@@ -433,10 +436,10 @@ namespace Advanced_Graphics
                     m_Stale++;
                     continue;
                 }
-                if (!m_Attached.ContainsKey(edge)) m_Attached.Add(edge, current);
+                if (!attached) m_Attached.Add(edge, current);
                 if (start) current.m_StartNode = runtime.Composition;
                 else current.m_EndNode = runtime.Composition;
-                EntityManager.SetComponentData(edge, current);
+                m_Access.Compositions[edge] = current;
                 if (!runtime.Announced)
                 {
                     EntityManager.AddComponent<BatchesUpdated>(edge);
@@ -512,7 +515,7 @@ namespace Advanced_Graphics
                 EntityManager.CompleteAllTrackedJobs();
                 m_SyncOnRestore = false;
             }
-            EntityManager.CompleteDependencyBeforeRW<Composition>();
+            m_Access.Begin();
             long workStart = System.Diagnostics.Stopwatch.GetTimestamp();
             long wait = workStart - waitStart;
             m_RestoreWaitTicks += wait;
@@ -530,8 +533,7 @@ namespace Advanced_Graphics
             foreach (var pair in m_Attached)
             {
                 var edge = pair.Key;
-                if (!EntityManager.Exists(edge) || !EntityManager.HasComponent<Composition>(edge)) continue;
-                var current = EntityManager.GetComponentData<Composition>(edge);
+                if (!m_Access.Compositions.TryGetComponent(edge, out var current)) continue;
                 bool changed = false;
                 if (current.m_StartNode != pair.Value.m_StartNode && m_Owned.Contains(current.m_StartNode))
                 { current.m_StartNode = pair.Value.m_StartNode; changed = true; }
@@ -539,7 +541,7 @@ namespace Advanced_Graphics
                 { current.m_EndNode = pair.Value.m_EndNode; changed = true; }
                 if (current.m_Edge != pair.Value.m_Edge && m_Owned.Contains(current.m_Edge))
                 { current.m_Edge = pair.Value.m_Edge; changed = true; }
-                if (changed) EntityManager.SetComponentData(edge, current);
+                if (changed) m_Access.Compositions[edge] = current;
             }
             m_Attached.Clear();
         }

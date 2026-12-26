@@ -26,6 +26,10 @@ namespace Advanced_Graphics
         private Fog m_Fog;
         private readonly List<Volume> m_GameVolumes = new List<Volume>();
         private readonly List<bool> m_CameraVolumes = new List<bool>();
+        // Profiles of the volumes in effect this frame, checked once instead of per parameter.
+        private readonly List<(VolumeProfile Profile, bool Camera)> m_FrameProfiles = new List<(VolumeProfile, bool)>();
+        private const int DisplayRefreshFrames = 10;
+        private int m_DisplayRefresh;
         private bool m_FromCamera;
         private int m_VolumeRefresh;
         private int m_LastLog;
@@ -57,7 +61,8 @@ namespace Advanced_Graphics
                 return;
             }
             if (--m_VolumeRefresh <= 0) RefreshGameVolumes();
-            ReadGameValues();
+            CollectFrameProfiles();
+            ReadGameValues(s);
             bool distance = ApplyShadowDistance(s);
             ApplyShadowResolution(s, sun);
             DebugReport(s, sun, camera);
@@ -125,31 +130,55 @@ namespace Advanced_Graphics
         private T GameComponent<T>(Func<T, VolumeParameter> parameter, bool skipCamera = false) where T : VolumeComponent
         {
             m_FromCamera = false;
-            for (int i = m_GameVolumes.Count - 1; i >= 0; i--)
+            for (int i = m_FrameProfiles.Count - 1; i >= 0; i--)
             {
-                if (skipCamera && m_CameraVolumes[i]) continue;
-                var volume = m_GameVolumes[i];
-                if (volume == null || !volume.enabled || volume.weight <= 0f || !volume.gameObject.activeInHierarchy) continue;
-                var profile = volume.HasInstantiatedProfile() ? volume.profile : volume.sharedProfile;
-                if (profile == null || !profile.TryGet<T>(out var component) || component == null || !component.active) continue;
+                var entry = m_FrameProfiles[i];
+                if (skipCamera && entry.Camera) continue;
+                if (!entry.Profile.TryGet<T>(out var component) || component == null || !component.active) continue;
                 if (!parameter(component).overrideState) continue;
-                m_FromCamera = m_CameraVolumes[i];
+                m_FromCamera = entry.Camera;
                 return component;
             }
             return null;
         }
 
-        private void ReadGameValues()
+        private void CollectFrameProfiles()
+        {
+            m_FrameProfiles.Clear();
+            for (int i = 0; i < m_GameVolumes.Count; i++)
+            {
+                var volume = m_GameVolumes[i];
+                if (volume == null || !volume.enabled || volume.weight <= 0f || !volume.gameObject.activeInHierarchy) continue;
+                var profile = volume.HasInstantiatedProfile() ? volume.profile : volume.sharedProfile;
+                if (profile != null) m_FrameProfiles.Add((profile, m_CameraVolumes[i]));
+            }
+        }
+
+        // Every frame only while a setting builds on the value; otherwise often enough for the window.
+        private void ReadGameValues(Setting s)
+        {
+            bool display = --m_DisplayRefresh <= 0;
+            if (display) m_DisplayRefresh = DisplayRefreshFrames;
+            if (display || s.AmbientOcclusionStrengthPercent != 100 || s.AmbientOcclusionRadiusPercent != 100) ReadAmbientOcclusion();
+            if (display || s.FogDensityPercent != 100) ReadFog();
+            if (!display) return;
+            var split = GameComponent<HDShadowSettings>(c => c.cascadeShadowSplit0);
+            GameFirstCascade = split != null ? split.cascadeShadowSplit0.value : -1f;
+        }
+
+        private void ReadAmbientOcclusion()
         {
             var ao = GameComponent<ScreenSpaceAmbientOcclusion>(c => c.intensity);
             GameAoIntensity = ao != null ? ao.intensity.value : -1f;
             var radius = GameComponent<ScreenSpaceAmbientOcclusion>(c => c.radius);
             GameAoRadius = radius != null ? radius.radius.value : -1f;
+        }
+
+        private void ReadFog()
+        {
             var fogOn = GameComponent<Fog>(c => c.enabled);
             var fog = GameComponent<Fog>(c => c.meanFreePath);
             GameFogDistance = fogOn != null && fogOn.enabled.value ? (fog != null ? fog.meanFreePath.value : 400f) : -1f;
-            var split = GameComponent<HDShadowSettings>(c => c.cascadeShadowSplit0);
-            GameFirstCascade = split != null ? split.cascadeShadowSplit0.value : -1f;
         }
 
         private static void Set(VolumeParameter<float> parameter, bool use, float value)
@@ -390,7 +419,8 @@ namespace Advanced_Graphics
             m_Exposure = null;
             m_Fog = null;
             m_GameVolumes.Clear();
-            m_VolumeRefresh = 0;
+            m_FrameProfiles.Clear();
+            m_VolumeRefresh = m_DisplayRefresh = 0;
         }
     }
 }

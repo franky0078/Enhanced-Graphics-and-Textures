@@ -22,6 +22,7 @@
 - Exposure compensation and exposure adaptation speed
 - Sun glare (%) lowers or raises bloom and lens dirt only while the sun is in view.
 - Lens flare (%) and Lens flare size (%) scale or switch off the lens flares.
+- Shadow resolution at low sun: automatically uses a smaller sun shadow map while the sun is low or down, which can greatly improve FPS at sunrise and sunset (off by default).
 
 Higher settings can increase GPU load and memory use. Adjust one setting at a time and compare both image quality and frame rate.
 
@@ -190,14 +191,17 @@ Please include:
 	<AccessLevel Value="Public" />
 	<Tag Value="Code Mod" />
 	
-	<ModVersion Value="2.3.4" />
+	<ModVersion Value="2.3.5" />
 	
 	<!--Existing value retained. Set this to the game version tested locally before publishing.-->
 	<GameVersion Value="1.7.*" />
 	
 	<ChangeLog>Latest changes:
+Performance improvements:
 	
-- added compatibility for "Redesigned Top Buttons" mod..</ChangeLog>
+- fixed the harbor texture check running every frame instead of every 120 frames
+- reduced the per-frame cost of straight sidewalk slabs at junctions
+- reduced the per-frame cost of the lighting and effect settings</ChangeLog>
 
 	<!--Optional discussion link.-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/enhanced-graphics-and-textures.1943428/" />

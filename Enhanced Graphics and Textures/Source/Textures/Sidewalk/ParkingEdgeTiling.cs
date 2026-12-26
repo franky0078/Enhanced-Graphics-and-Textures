@@ -278,14 +278,13 @@ namespace Advanced_Graphics
         {
             foreach (var edge in m_TiledParkingEdges)
             {
-                if (!EntityManager.Exists(edge) || EntityManager.HasComponent<Deleted>(edge) ||
-                    !EntityManager.HasComponent<Composition>(edge)) continue;
-                var current = EntityManager.GetComponentData<Composition>(edge);
-                var native = m_Attached.TryGetValue(edge, out var saved) ? saved : current;
+                if (!m_Access.Compositions.TryGetComponent(edge, out var current) || m_Access.Deleted.HasComponent(edge)) continue;
+                bool attached = m_Attached.TryGetValue(edge, out var native);
+                if (!attached) native = current;
                 if (!m_ParkingEdgeRuntimes.TryGetValue(native.m_Edge, out var runtime) || runtime.Composition == Entity.Null) continue;
-                if (!m_Attached.ContainsKey(edge)) m_Attached.Add(edge, current);
+                if (!attached) m_Attached.Add(edge, current);
                 current.m_Edge = runtime.Composition;
-                EntityManager.SetComponentData(edge, current);
+                m_Access.Compositions[edge] = current;
                 if (!m_AnnouncedParkingEdges.TryGetValue(edge, out var last) || last != runtime.Composition)
                 {
                     EntityManager.AddComponent<BatchesUpdated>(edge);
@@ -296,10 +295,9 @@ namespace Advanced_Graphics
 
             foreach (var edge in m_ParkingNodeRoads)
             {
-                if (!EntityManager.Exists(edge) || EntityManager.HasComponent<Deleted>(edge) ||
-                    !EntityManager.HasComponent<Composition>(edge)) continue;
-                var current = EntityManager.GetComponentData<Composition>(edge);
-                var native = m_Attached.TryGetValue(edge, out var saved) ? saved : current;
+                if (!m_Access.Compositions.TryGetComponent(edge, out var current) || m_Access.Deleted.HasComponent(edge)) continue;
+                bool attached = m_Attached.TryGetValue(edge, out var native);
+                if (!attached) native = current;
                 bool changed = false;
                 for (int side = 0; side < 2; side++)
                 {
@@ -321,8 +319,8 @@ namespace Advanced_Graphics
                     }
                 }
                 if (!changed) continue;
-                if (!m_Attached.ContainsKey(edge)) m_Attached.Add(edge, native);
-                EntityManager.SetComponentData(edge, current);
+                if (!attached) m_Attached.Add(edge, native);
+                m_Access.Compositions[edge] = current;
             }
         }
 

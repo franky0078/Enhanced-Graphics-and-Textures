@@ -25,7 +25,12 @@ namespace Advanced_Graphics
         private const float DensityCurve = 1.4f, ClusterScale = 55f;
         private const CarLaneFlags TurnFlags = CarLaneFlags.TurnLeft | CarLaneFlags.TurnRight |
             CarLaneFlags.UTurnLeft | CarLaneFlags.UTurnRight | CarLaneFlags.Roundabout;
-        private EntityQuery roadLanes, junctionNodes;
+        private EntityQuery roadLanes, junctionNodes, laneChanges;
+        // Without road changes or camera movement only the lane wear is refreshed.
+        private const float WearRefresh = 15f, FastScan = 0.1f;
+        private bool lanesChanged = true;
+        private float refreshAt, moveScanAt;
+        private Vector3 selectCenter;
         private PrefabSystem prefabs;
         private ToolSystem tools;
         private readonly Dictionary<Entity, (bool Damage, float Width)> laneTypes = new Dictionary<Entity, (bool, float)>();
@@ -80,6 +85,12 @@ namespace Advanced_Graphics
                 ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<MasterLane>());
             junctionNodes = GetEntityQuery(ComponentType.ReadOnly<Node>(), ComponentType.ReadOnly<ConnectedEdge>(),
                 ComponentType.ReadOnly<SubLane>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            laneChanges = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<CarLane>() },
+                Any = new[] { ComponentType.ReadOnly<Updated>(), ComponentType.ReadOnly<Deleted>() },
+                None = new[] { ComponentType.ReadOnly<Temp>() }
+            });
             for (int i = 1; i < opacityBlocks.Length; i++)
             {
                 opacityBlocks[i] = new MaterialPropertyBlock();
@@ -100,6 +111,8 @@ namespace Advanced_Graphics
                 return;
             }
 
+            // Updated/Deleted live for one frame only.
+            if (!lanesChanged && !laneChanges.IsEmptyIgnoreFilter) lanesChanged = true;
             var camera = Camera.main;
             if (camera == null || tools.activeInfoview != null) return;
             float now = UnityEngine.Time.unscaledTime;
@@ -148,20 +161,24 @@ namespace Advanced_Graphics
             }
 
             Vector3 eye = camera.transform.position;
-            if (now >= scanAt || (hasScanned && !placementDirty && HorizontalDistanceSquared(eye, scanCenter) > Margin * Margin))
+            bool collected = false;
+            if ((now >= scanAt && (!hasScanned || placementDirty || lanesChanged || now >= refreshAt)) ||
+                (hasScanned && !placementDirty && now >= moveScanAt && HorizontalDistanceSquared(eye, scanCenter) > Margin * Margin))
             {
                 Collect(eye);
-                hasScanned = true;
-                placementDirty = false;
+                collected = hasScanned = true;
+                placementDirty = lanesChanged = false;
                 scanAt = now + 2f;
-                selectAt = now;
+                refreshAt = now + WearRefresh;
+                moveScanAt = now + FastScan;
             }
-            if (now >= selectAt)
+            if (collected || (now >= selectAt && (eye - selectCenter).sqrMagnitude > 1f))
             {
                 SelectVisible(eye);
+                selectCenter = eye;
                 selectAt = now + 0.2f;
             }
-            int projections = Draw();
+            int projections = Draw(new ViewCone(camera));
             if (Mod.DebugBackendEnabled && now >= logAt)
             {
                 logAt = now + 10f;
@@ -540,7 +557,7 @@ namespace Advanced_Graphics
             visible.Sort(ByDistance);
         }
 
-        private int Draw()
+        private int Draw(ViewCone view)
         {
             int projections = 0, buildsRemaining = 2;
             int scanned = Math.Min(visible.Count, MaxProjections);
@@ -549,7 +566,7 @@ namespace Advanced_Graphics
                 var track = nearby[visible[i].Index];
                 var style = materials[(int)(track.Variant % (uint)materials.Count)];
                 var material = track.Bend == null ? style.Material : GetBentMaterial(track.Bend, style, ref buildsRemaining);
-                if (material == null) continue;
+                if (material == null || !view.Sees(track.Bounds.center)) continue;
                 var render = new RenderParams(material)
                 {
                     layer = 0,
@@ -591,7 +608,8 @@ namespace Advanced_Graphics
             junctionCandidates.Clear();
             junctionLanes.Clear();
             hasScanned = placementDirty = false;
-            scanAt = selectAt = templateSearchAt = logAt = 0f;
+            lanesChanged = true;
+            refreshAt = moveScanAt = scanAt = selectAt = templateSearchAt = logAt = 0f;
             scannedLanes = roadTracks = activeJunctions = curvedTracks = 0;
         }
     }

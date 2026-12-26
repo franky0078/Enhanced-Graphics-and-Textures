@@ -206,7 +206,9 @@ export function GraphicsPanel({ panelClass, nativeLauncherClass }: { panelClass:
                     {draft.ShadowResolution === 0 ? ` (${text("GameDefault", "Game default")})` : ""}
                     {value.ShadowResolutionCap > 0 ? `, max. ${value.ShadowResolutionCap}` : ""}
                     {value.GameShadowDistance > 0 ? ` · ${text("ShadowRangeNow", "Game shadow range now")}: ${Math.round(value.GameShadowDistance)} m` + (draft.ShadowDistancePercent !== 100 ? ` → ${Math.round(Math.max(50, value.GameShadowDistance * draft.ShadowDistancePercent / 100))} m` : "") : ""}
-                    {draft.LowSunShadowResolution > 0 ? ` · ${text("SunHeight", "Sun height")}: ${value.SunElevation}°${value.LowSunActive ? ` → ${draft.LowSunShadowResolution}` : ""}` : ""}
+                </p>}
+                {tab === "Shadows" && draft.LowSunShadowResolution > 0 && <p className={styles.textureHint}>
+                    {`${text("SunHeight", "Sun height")}: ${value.SunElevation}°${value.LowSunActive ? ` → ${draft.LowSunShadowResolution}` : ""}`}
                 </p>}
                 {tab === "AntiAliasing" && <div className={styles.source}>
                     <Tooltip tooltip={text("TipTaaStabilityEnabled", "Enable TAA anti-flicker override")}>

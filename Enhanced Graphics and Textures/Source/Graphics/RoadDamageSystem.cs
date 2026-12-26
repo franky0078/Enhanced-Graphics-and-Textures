@@ -59,12 +59,21 @@ namespace Advanced_Graphics
         private const float Radius = 260f, RebuildInterval = 0.25f, FadeRange = 0.08f, BoxHeight = 1.2f;
         private static readonly float[] PerMetre = { 0.1f, 0.035f, 0.03f };
         private const int Levels = 4, MaxDecals = 4000, LayerMask = 7, DrawOrder = 15;
-        private const float NearMargin = 80f, NearRefresh = 2f;
+        private const float NearMargin = 80f, NearRefresh = 2f, NearSafety = 30f;
+        // Rebuild only after camera movement or road changes; lane wear is picked up every 2 s.
+        private const float WearRefresh = 2f, FastRebuild = 0.1f, MoveStep = 2f;
         internal const int MaxCrackPatchDepth = 600;
 
         private PrefabSystem prefabSystem;
         private ToolSystem toolSystem;
-        private EntityQuery lanes;
+        private EntityQuery lanes, laneChanges;
+        private ComponentLookup<LaneCondition> conditions;
+        private ComponentLookup<Game.Net.Curve> curves;
+        private ComponentLookup<Deleted> deleted;
+        private bool lanesChanged = true;
+        private float refreshAt;
+        private static readonly Comparer<(float Distance, int Batch, int Lane, int Spot)> ByDistance =
+            Comparer<(float Distance, int Batch, int Lane, int Spot)>.Create((a, b) => a.Distance.CompareTo(b.Distance));
         private readonly Dictionary<Entity, LaneSpots> spots = new Dictionary<Entity, LaneSpots>();
         private readonly Dictionary<Entity, (bool Damage, float Width)> laneTypes = new Dictionary<Entity, (bool, float)>();
         private readonly List<(Matrix4x4 Matrix, Bounds Bounds)>[] batches = Enumerable.Range(0, Variants * Levels).Select(_ => new List<(Matrix4x4, Bounds)>()).ToArray();
@@ -74,7 +83,7 @@ namespace Advanced_Graphics
         private readonly List<Spot[]> candidateSpots = new List<Spot[]>();
         private readonly List<(Entity Lane, float Width)> near = new List<(Entity, float)>();
         private float3 nearCenter;
-        private float nearUntil;
+        private float nearUntil, nearSince;
         private int nearLaneCount = -1;
         private Material[] materials;
         private Mesh box;
@@ -99,7 +108,30 @@ namespace Advanced_Graphics
             toolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
             lanes = GetEntityQuery(ComponentType.ReadOnly<LaneCondition>(), ComponentType.ReadOnly<Game.Net.Curve>(), ComponentType.ReadOnly<Game.Net.CarLane>(),
                 ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            laneChanges = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<LaneCondition>() },
+                Any = new[] { ComponentType.ReadOnly<Updated>(), ComponentType.ReadOnly<Deleted>() },
+                None = new[] { ComponentType.ReadOnly<Temp>() }
+            });
+            conditions = GetComponentLookup<LaneCondition>(true);
+            curves = GetComponentLookup<Game.Net.Curve>(true);
+            deleted = GetComponentLookup<Deleted>(true);
         }
+
+        protected override void OnGamePreload(Colossal.Serialization.Entities.Purpose purpose, GameMode mode)
+        {
+            base.OnGamePreload(purpose, mode);
+            foreach (var batch in batches) batch.Clear();
+            near.Clear();
+            spots.Clear();
+            laneTypes.Clear();
+            nearLaneCount = -1;
+            lanesChanged = true;
+            Invalidate();
+        }
+
+        private void Invalidate() => nextRebuild = refreshAt = 0f;
 
         protected override void OnDestroy()
         {
@@ -119,6 +151,8 @@ namespace Advanced_Graphics
                 return;
             }
             active = true;
+            // Updated/Deleted live for one frame only.
+            if (!lanesChanged && !laneChanges.IsEmptyIgnoreFilter) lanesChanged = true;
             ReadSettings(s);
             if (!PrepareMaterials())
             {
@@ -134,9 +168,12 @@ namespace Advanced_Graphics
             var camera = Camera.main;
             if (camera == null) return;
             var position = camera.transform.position;
-            if (UnityEngine.Time.unscaledTime >= nextRebuild || (position - lastCamera).sqrMagnitude > 400f)
+            float now = UnityEngine.Time.unscaledTime, moved = (position - lastCamera).sqrMagnitude;
+            if ((now >= nextRebuild && (lanesChanged || now >= refreshAt || moved > MoveStep * MoveStep)) ||
+                (moved > 400f && now >= nextRebuild - RebuildInterval + FastRebuild))
             {
-                nextRebuild = UnityEngine.Time.unscaledTime + RebuildInterval;
+                nextRebuild = now + RebuildInterval;
+                refreshAt = now + WearRefresh;
                 lastCamera = position;
                 try { Rebuild(position); }
                 catch (Exception ex)
@@ -146,7 +183,7 @@ namespace Advanced_Graphics
                     return;
                 }
             }
-            Draw();
+            Draw(new ViewCone(camera));
         }
 
         private void ReadSettings(Setting s)
@@ -162,14 +199,14 @@ namespace Advanced_Graphics
             {
                 placement = nextPlacement;
                 spots.Clear();
-                nextRebuild = 0f;
+                Invalidate();
             }
             int nextLook = unchecked((kinds[Crack].Look * 10201 + kinds[Pothole].Look) * 10201 + kinds[Patch].Look);
             if (nextLook != look)
             {
                 look = nextLook;
                 UpdateBlocks();
-                nextRebuild = 0f;
+                Invalidate();
             }
             int depth = unchecked(((kinds[Crack].Depth * 1000 + kinds[Pothole].Depth) * 1000 + kinds[Patch].Depth) * 401 + kinds[Crack].Width);
             if (depth != wantedDepth)
@@ -366,22 +403,27 @@ namespace Advanced_Graphics
             float3 eye = camera;
             float now = UnityEngine.Time.unscaledTime;
             int laneCount = lanes.CalculateEntityCount();
-            if (now >= nearUntil || laneCount != nearLaneCount || math.distancesq(eye, nearCenter) > NearMargin * NearMargin)
+            if (now >= nearUntil || laneCount != nearLaneCount || (lanesChanged && now >= nearSince + NearRefresh) ||
+                math.distancesq(eye, nearCenter) > NearMargin * NearMargin)
                 CollectNearLanes(eye, laneCount, now);
+            EntityManager.CompleteDependencyBeforeRO<LaneCondition>();
+            EntityManager.CompleteDependencyBeforeRO<Game.Net.Curve>();
+            conditions.Update(this);
+            curves.Update(this);
+            deleted.Update(this);
             foreach (var (lane, width) in near)
             {
-                if (!EntityManager.Exists(lane) || EntityManager.HasComponent<Deleted>(lane) || !EntityManager.HasComponent<LaneCondition>(lane)) continue;
-                float wear = math.saturate(EntityManager.GetComponentData<LaneCondition>(lane).m_Wear / 10f);
-                if (wear <= 0f || wear < from) continue;
-                var curve = EntityManager.GetComponentData<Game.Net.Curve>(lane);
+                if (!conditions.TryGetComponent(lane, out var condition) || deleted.HasComponent(lane)) continue;
+                float wear = math.saturate(condition.m_Wear / 10f);
+                if (wear <= 0f || wear < from || !curves.TryGetComponent(lane, out var curve)) continue;
                 float reach = Radius + curve.m_Length * 0.5f;
                 if (math.distancesq(MathUtils.Position(curve.m_Bezier, 0.5f), eye) > reach * reach) continue;
                 var laneSpots = GetSpots(lane, curve, width);
                 int listIndex = -1;
                 for (int index = 0; index < laneSpots.Length; index++)
                 {
-                    var spot = laneSpots[index];
-                    var kind = kinds[KindOf(spot.Variant)];
+                    ref var spot = ref laneSpots[index];
+                    ref var kind = ref kinds[KindOf(spot.Variant)];
                     if (kind.Opacity <= 0) continue;
                     float start = kind.Start / 100f;
                     float threshold = start + spot.Chance * (1f - start) * 0.999f;
@@ -397,11 +439,11 @@ namespace Advanced_Graphics
                     candidates.Add((distance, spot.Variant * Levels + level, listIndex, index));
                 }
             }
-            if (candidates.Count > MaxDecals) candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            if (candidates.Count > MaxDecals) candidates.Sort(ByDistance);
             for (int i = 0; i < candidates.Count && i < MaxDecals; i++)
             {
                 var c = candidates[i];
-                var spot = candidateSpots[c.Lane][c.Spot];
+                ref var spot = ref candidateSpots[c.Lane][c.Spot];
                 batches[c.Batch].Add((spot.Matrix, spot.Bounds));
             }
             candidateSpots.Clear();
@@ -419,7 +461,9 @@ namespace Advanced_Graphics
         {
             near.Clear();
             nearCenter = eye;
-            nearUntil = now + NearRefresh;
+            nearSince = now;
+            nearUntil = now + NearSafety;
+            lanesChanged = false;
             nearLaneCount = laneCount;
             using (var entities = lanes.ToEntityArray(Allocator.Temp))
             using (var curves = lanes.ToComponentDataArray<Game.Net.Curve>(Allocator.Temp))
@@ -541,7 +585,7 @@ namespace Advanced_Graphics
             }
         }
 
-        private void Draw()
+        private void Draw(ViewCone view)
         {
             for (int b = 0; b < batches.Length; b++)
             {
@@ -558,6 +602,7 @@ namespace Advanced_Graphics
                 for (int i = 0; i < list.Count; i++)
                 {
                     var item = list[i];
+                    if (!view.Sees(item.Bounds.center)) continue;
                     rp.worldBounds = item.Bounds;
                     Graphics.RenderMesh(rp, box, 0, item.Matrix);
                 }
@@ -586,6 +631,8 @@ namespace Advanced_Graphics
             near.Clear();
             nearUntil = 0f;
             nearLaneCount = -1;
+            lanesChanged = true;
+            Invalidate();
             foreach (var batch in batches) batch.Clear();
             foreach (var o in owned)
                 if (o != null) UnityEngine.Object.Destroy(o);

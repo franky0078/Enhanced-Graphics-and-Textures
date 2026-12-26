@@ -228,7 +228,10 @@ namespace Advanced_Graphics
                 m_SettleAt = UnityEngine.Time.unscaledTime + 0.3f;
             }
             if (UnityEngine.Time.unscaledTime < m_SettleAt) return;
-            if (m_ForceScan || (++m_Frames >= 120 && m_ScanGate.ShouldScan(World, false)))
+            // The counter restarts with every check; otherwise the batch signature is computed every frame.
+            bool poll = ++m_Frames >= 120;
+            if (poll) m_Frames = 0;
+            if (m_ForceScan || (poll && m_ScanGate.ShouldScan(World, false)))
             {
                 m_Frames = 0;
                 m_ForceScan = false;
